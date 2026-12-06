@@ -47,6 +47,13 @@ Cada chave tem de estar em **dois sítios**:
    daqui que os workflows `fila.yml` e `minerador.yml` lêem as chaves quando
    o robô corre.
 
+   > **Nota:** as 4 linhas de `env` novas (`APIFY_TOKEN`, `ANTHROPIC_API_KEY`,
+   > `OPENAI_API_KEY`, `XAI_API_KEY`) nos dois workflows **não** vão neste PR:
+   > a app do GitHub não tem permissão para editar ficheiros em
+   > `.github/workflows` (403). Aplique-as à mão no passo do PR (são 4 linhas
+   > em cada ficheiro, a seguir às chaves `GEMINI_API_KEY`/`GROQ_API_KEY` já
+   > lá) — sem elas, o robô não recebe as chaves de IA nem da Apify.
+
 O script `configurar-chaves.ps1` (Windows, na raiz do repo) faz os dois de
 uma vez: lê cada chave escondida, testa-a e grava-a no GitHub e na Vercel.
 Também grava `GITHUB_REPO` com o valor certo: `roberto0022/minerador-ofertas`
