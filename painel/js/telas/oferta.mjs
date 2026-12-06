@@ -4,17 +4,18 @@ import { html, useDados, navegar, nomePais, loja, fmt, relativo, bib, copiar, ro
 import { Ocultar } from '../ui.mjs';
 import { Ic, Status, Gws, Preco, Score, Grafico, Ent, Estrela, Kpi, Esqueleto, Erro, Vazio, Abas, CartaoAnuncio, ModalModelar, Tabela, TipoTag, Spark, Delta, veredito } from '../ui.mjs';
 import { Validacao } from './validacao.mjs';
+import { AnaliseAvancada } from './analise-avancada.mjs';
 import { ModalIA } from './iamodal.mjs';
 
 // Funil e checkout ficam juntos; /oferta/:id/checkout continua valendo e abre a mesma aba.
-const ABAS = [['geral', 'Visão geral'], ['criativos', 'Criativos'], ['funil', 'Funil e checkout'], ['pagina', 'Página e validação'], ['historico', 'Histórico'], ['modelar', 'Modelar']];
+const ABAS = [['geral', 'Visão geral'], ['criativos', 'Criativos'], ['funil', 'Funil e checkout'], ['avancada', 'Análise avançada'], ['pagina', 'Página e validação'], ['historico', 'Histórico'], ['modelar', 'Modelar']];
 
 export function TelaOferta({ id, aba }) {
   const r = useDados('/api/pagina/' + encodeURIComponent(id), [id]);
   const [modelar, setModelar] = useState(null);
   if (r.erro) return html`<${Erro} msg=${r.erro} />`;
   if (r.carregando) return html`<${Esqueleto} linhas=${10} />`;
-  const { pagina: p, anuncios, historico, grupo, analise, checkouts } = r.dados;
+  const { pagina: p, anuncios, historico, grupo, analise, checkouts, analiseAvancada } = r.dados;
   if (!p) return html`<${Vazio} titulo="Anunciante sem dados neste país" texto=${`Este anunciante não tem anúncios coletados em ${nomePais(loja.pais)}. Troque o país no topo ou abra na Biblioteca.`} acao="Voltar às ofertas" href="/ofertas" />`;
   const base = '/oferta/' + encodeURIComponent(id);
   const abaAtiva = aba === 'checkout' ? 'funil' : aba;
@@ -56,6 +57,7 @@ export function TelaOferta({ id, aba }) {
       ${aba === 'geral' ? html`<${Geral} p=${p} grupo=${grupo} historico=${historico} anuncios=${anuncios} />` : null}
       ${aba === 'criativos' ? html`<${Criativos} anuncios=${anuncios} onModelar=${setModelar} />` : null}
       ${abaAtiva === 'funil' ? html`<${Funil} p=${p} analise=${analise} checkouts=${checkouts} /><div class="secao"><div class="secao-cab"><h2>Checkouts</h2></div><${Checkouts} checkouts=${checkouts} p=${p} /></div>` : null}
+      ${abaAtiva === 'avancada' ? html`<${AnaliseAvancada} a=${analiseAvancada} p=${p} />` : null}
       ${aba === 'pagina' ? html`<${Pagina} p=${p} analise=${analise} />` : null}
       ${aba === 'historico' ? html`<${Historico} historico=${historico} anuncios=${anuncios} />` : null}
       ${aba === 'modelar' ? html`<${Modelar} p=${p} anuncios=${anuncios} analise=${analise} onModelar=${setModelar} />` : null}
