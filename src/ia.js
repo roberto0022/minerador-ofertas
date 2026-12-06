@@ -59,7 +59,7 @@ async function claude(prompt, json) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    signal: AbortSignal.timeout(50000),
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify({ model: modelo, max_tokens: 4000, messages: [{ role: 'user', content: prompt }] }),
   });
   if (!r.ok) throw new Error(`Claude HTTP ${r.status}${r.status === 429 ? ' (cota esgotada)' : ''}`);
@@ -71,7 +71,7 @@ async function claude(prompt, json) {
 // `url` e `key` mudam; o modelo vem da variável de cada provedor.
 async function openAICompativel({ url, key, modelo, prompt, json, nome }) {
   const r = await fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(50000),
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000),
     body: JSON.stringify({ model: modelo, temperature: 0.8, messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) }),
   });
   if (!r.ok) throw new Error(`${nome} HTTP ${r.status}${r.status === 429 ? ' (cota esgotada)' : ''}`);
@@ -105,7 +105,7 @@ async function deepseek(prompt, json) {
 async function openrouter(prompt, json) {
   const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
-    signal: AbortSignal.timeout(50000),
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify({ model: process.env.OPENROUTER_MODELO || 'openrouter/free', temperature: 0.8, messages: [{ role: 'user', content: prompt }] }),
   });
 
@@ -121,7 +121,7 @@ async function gemini(prompt, json) {
   let ultimo;
   for (const modelo of GEMINI_MODELOS) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${k}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(50000),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.8, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
     });
     if (r.status === 404) { ultimo = new Error(`modelo ${modelo} indisponível`); continue; }
@@ -136,7 +136,7 @@ async function groq(prompt, json) {
   let ultimo;
   for (const modelo of GROQ_MODELOS) {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` }, signal: AbortSignal.timeout(50000),
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` }, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ model: modelo, temperature: 0.8, messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) }),
     });
     if (r.status === 404 || r.status === 400) { ultimo = new Error(`modelo ${modelo} indisponível`); continue; }
@@ -154,9 +154,14 @@ export async function gerar({ tarefa, entrada, prompt, json = true, validar = ()
   if (cache) return cache;
   const p = provedores(), erros = [];
   const FUNCOES = { claude, chatgpt, grok, gemini, groq, deepseek, openrouter };
+  // Prazo global do fallback (~50 s): cada provedor tem 15 s, mas 7
+  // provedores a 15 s dariam 105 s e morreriam no limite de 60 s da Vercel.
+  // Passado o prazo, os restantes são saltados em vez de tentar na mesma.
+  const fimPrazo = Date.now() + 50000;
   for (const nome of ordemProvedores()) {
     const fn = FUNCOES[nome];
     if (!p[nome]) continue;
+    if (Date.now() > fimPrazo) { erros.push(`${nome}: sem tempo (prazo global de 50 s)`); continue; }
     try {
       const txt = await fn(prompt, json);
       const resultado = json ? lerJSON(txt) : txt;

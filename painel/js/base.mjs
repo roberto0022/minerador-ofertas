@@ -64,7 +64,10 @@ export async function token() {
 export async function api(url, opcoes) {
   if ((!opcoes?.method || opcoes.method === 'GET') && !/[?&]pais=/.test(url)) url += (url.includes('?') ? '&' : '?') + 'pais=' + loja.pais;
   const t = await token();
-  const r = await fetch(url, { ...(opcoes || {}), headers: { ...(opcoes?.headers || {}), ...(t ? { Authorization: `Bearer ${t}` } : {}) } });
+  // Sem timeout, um pedido lento deixava o esqueleto para sempre: 55 s é o
+  // limite prático (a Vercel corta aos 60 s), por isso acima disso o erro
+  // aparece em vez de ficar a carregar.
+  const r = await fetch(url, { ...(opcoes || {}), signal: AbortSignal.timeout(55000), headers: { ...(opcoes?.headers || {}), ...(t ? { Authorization: `Bearer ${t}` } : {}) } });
   const d = await r.json().catch(() => ({}));
   if (d?.precisaLogin) { definir({ usuario: null, precisaLogin: d.erro || true }); throw new Error(d.erro || 'login necessário'); }
   if (d?.erro) throw new Error(d.erro);

@@ -119,6 +119,9 @@ export async function analisarPagina(ctx, url, { sitemap = true } = {}) {
     Object.assign(res, {
       ok: true,
       titulo: info.titulo, descricao: info.descricao, manchetes: info.h1, imagem: info.imagemOg,
+      // Texto da página (cortado) para a deteção do entregável na análise
+      // avançada (PDF/e-book/apostila): sem ele, só o título era lido.
+      texto: info.texto.slice(0, 8000),
       precos: precosDoTexto(info.texto),
       checkouts: [...checkouts.values()].slice(0, 12),
       gateways: [...new Set([...checkouts.values()].map((c) => c.gateway))].map((id) => GATEWAYS.find((g) => g.id === id)?.nome || id),

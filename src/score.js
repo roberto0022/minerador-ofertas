@@ -97,9 +97,20 @@ const SQL_ULTIMO = `SELECT h.page_id, h.ativos, h.data FROM historico_diario h
     ON m.page_id = h.page_id AND m.d = h.data WHERE h.pais = ?`;
 
 // Países que já têm dados (para as abas do painel).
+// `paginas` conta todas as páginas com anúncios ativos; `lowTicket` só as
+// classificadas low ticket — é este o número que a lista de Ofertas mostra
+// com o filtro padrão, por isso o seletor de país mostra o lowTicket: antes
+// mostrava só `paginas` e um país com 61 páginas mas 0 low ticket (ex.: MX)
+// parecia ter 61 ofertas e abria uma lista vazia.
 export async function paisesComDados() {
-  return all(`SELECT pais, COUNT(DISTINCT page_id) paginas, COUNT(*) anuncios FROM anuncios
-    WHERE ativo = 1 AND pais IS NOT NULL GROUP BY pais ORDER BY COUNT(DISTINCT page_id) DESC`);
+  const [base, low] = await Promise.all([
+    all(`SELECT pais, COUNT(DISTINCT page_id) paginas, COUNT(*) anuncios FROM anuncios
+      WHERE ativo = 1 AND pais IS NOT NULL GROUP BY pais ORDER BY COUNT(DISTINCT page_id) DESC`),
+    all(`SELECT a.pais AS pais, COUNT(DISTINCT a.page_id) AS lowTicket FROM anuncios a JOIN paginas p ON p.page_id = a.page_id
+      WHERE a.ativo = 1 AND a.pais IS NOT NULL AND p.tipo = 'low' GROUP BY a.pais`),
+  ]);
+  const lowMap = new Map(low.map((r) => [r.pais, r.lowTicket]));
+  return base.map((r) => ({ ...r, lowTicket: lowMap.get(r.pais) ?? 0 }));
 }
 
 // Carrega tudo de uma vez (poucas consultas) e calcula em memória.
@@ -325,13 +336,21 @@ export async function detalhePagina(pageId, pais = 'BR') {
   const analiseRow = dominio ? await get('SELECT dados, quando FROM analises WHERE dominio = ?', [dominio]) : null;
   const analise = analiseRow ? { ...JSON.parse(analiseRow.dados), quando: analiseRow.quando } : null;
   const cks = [...new Set([...anuncios.map((a) => a.checkout), ...(analise?.checkouts || []).map((c) => c.checkout)].filter(Boolean))];
-  const checkouts = cks.length ? await all(`SELECT checkout, gateway, url, produto, preco, preco_brl, ok, analisado FROM checkouts WHERE checkout IN (${cks.map(() => '?').join(', ')})`, cks) : [];
+  const checkouts = cks.length ? await all(`SELECT checkout, gateway, url, produto, preco, preco_brl, ok, analisado, bumps FROM checkouts WHERE checkout IN (${cks.map(() => '?').join(', ')})`, cks) : [];
   // Análise avançada Franklim+Scale (não muda o Score v2): usa só os dados já
   // carregados aqui — anunciantes do nicho, bumps do checkout e domínio.
+  // Conta OUTROS anunciantes do nicho: o ranking inclui a própria página,
+  // por isso subtrai 1 (antes contava a própria oferta e inflava o critério).
   const anunciantesNicho = pagina?.nichos?.length
-    ? ranking.filter((x) => (x.nichos || []).some((n) => pagina.nichos.includes(n))).length : null;
+    ? Math.max(0, ranking.filter((x) => (x.nichos || []).some((n) => pagina.nichos.includes(n))).length - 1) : null;
   const bumpsAvancada = checkouts.flatMap((c) => { try { return JSON.parse(c.bumps || '[]'); } catch { return []; } });
-  const entregavelPdfAvancada = /pdf|e-?book|planilha|atividades para imprimir/i.test(`${pagina?.produto || ''} ${pagina?.titulo || ''} ${analise?.titulo || ''}`) ? true : null;
+  // Entregável: além do produto/título do anúncio, lê o texto completo da
+  // página de vendas (analise.texto, guardado pelo analisador) e os textos
+  // dos próprios anúncios — antes só produto/título e quase tudo caía em
+  // "Revisão" por entregável não visível. `dependeVideo` nunca chega aqui:
+  // fica "não visível" até verificação manual (ver analise-avancada.js).
+  const textoPagina = [pagina?.produto, pagina?.titulo, analise?.titulo, analise?.descricao, ...(analise?.manchetes || []), analise?.texto, ...anuncios.map((a) => `${a.titulo || ''} ${a.texto || ''}`)].join(' ');
+  const entregavelPdfAvancada = /pdf|e-?book|apostila|material|planilha|atividades para imprimir/i.test(textoPagina) ? true : null;
   const analiseAvancada = pagina ? analisarAvancada({
     ...pagina, anunciantesNicho, temBump: bumpsAvancada.length ? true : null,
     bumps: bumpsAvancada, dominio, entregavelPdf: entregavelPdfAvancada,
@@ -376,7 +395,11 @@ export async function painelGeral(pais = 'BR') {
 }
 
 export async function listaFavoritos(pais = 'BR') {
-  const [favs, pags] = await Promise.all([all('SELECT * FROM favoritos WHERE user_id = ? ORDER BY criado DESC', [uid()]), rankingPaginas({ pais })]);
+  const favs = await all('SELECT * FROM favoritos WHERE user_id = ? ORDER BY criado DESC', [uid()]);
+  // Sem favoritos de página, o ranking completo é trabalho perdido: a tela
+  // "Minhas listas" e o Início esperavam ~30 s por ele sem necessidade.
+  // Só calcula o ranking quando há mesmo páginas favoritas para enriquecer.
+  const pags = favs.some((f) => f.tipo === 'pagina') ? await rankingPaginas({ pais }) : [];
   const m = new Map(pags.map((p) => [p.page_id, p]));
   // Criativos salvos (biblioteca de referências) vêm com os dados do anúncio.
   const ids = favs.filter((f) => f.tipo === 'criativo').map((f) => f.chave);

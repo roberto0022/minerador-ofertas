@@ -134,7 +134,10 @@ async function enfileirar(b, origem = 'painel') {
   // Pedido ao vivo novo substitui os pedidos ao vivo que ainda esperam na fila (vale o último nicho ou termo escolhido).
   try {
     if (origem === 'foco') await run("DELETE FROM tarefas WHERE origem = 'foco' AND status = 'pendente' AND descricao <> ?", [m.desc]);
-    const ja = await get("SELECT id FROM tarefas WHERE descricao = ? AND status IN ('pendente', 'rodando')", [m.desc]);
+    // Duplicata compara tipo + args + descrição: antes só a descrição, por
+    // isso um pedido Apify e um direto com o mesmo nicho (ou o mesmo nicho
+    // com max/top diferentes) eram tratados como o mesmo pedido.
+    const ja = await get("SELECT id FROM tarefas WHERE tipo = ? AND args = ? AND descricao = ? AND status IN ('pendente', 'rodando')", [m.tipo, JSON.stringify(m.args), m.desc]);
     if (ja) return { iniciado: false, duplicado: true, aviso: 'Já existe um pedido igual na fila (a mesma busca já está pendente ou rodando). Aguarde terminar ou peça outra busca.' };
     await run('INSERT INTO tarefas (tipo, args, descricao, user_id, origem, criado) VALUES (?, ?, ?, ?, ?, ?)', [m.tipo, JSON.stringify(m.args), m.desc, uid(), origem, agora()]);
   } catch {

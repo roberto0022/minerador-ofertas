@@ -5,6 +5,7 @@
 // Sem a chave do provedor escolhido, o servidor devolve um erro claro em pt-BR.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html, post, useDados } from '../base.mjs';
+import { chatNavegador } from '../ia.mjs';
 
 const PROVEDORES = [
   ['auto', 'Automático (primeiro com chave)'],
@@ -54,7 +55,18 @@ export function TelaChat() {
     try {
       const r = await post('/api/ia/chat', { provedor, mensagem, historico: msgs.slice(-20) });
       setMsgs([...nova, { papel: 'ia', texto: r.resposta, provedor: r.provedor }]);
-    } catch (e) { setErro(e.message); }
+    } catch (e) {
+      // Sem chave no servidor, tenta a chave guardada neste navegador
+      // (Gemini/Groq, em Configurações → IA): a chave fica só no navegador,
+      // nunca vai para o servidor, logs ou base. Claude, ChatGPT e Grok não
+      // têm chave no navegador e precisam da chave no servidor.
+      if (/não configurado/i.test(e.message) && ['gemini', 'groq', 'auto'].includes(provedor)) {
+        const promptConversa = `Você é o assistente do Minerador, um painel de ofertas low ticket da Biblioteca de Anúncios da Meta. Responda em português do Brasil, de forma direta e prática, com passos curtos.\n\n${nova.map((m) => `${m.papel === 'ia' ? 'Assistente' : 'Você'}: ${m.texto}`).join('\n\n')}`;
+        const nav = await chatNavegador(promptConversa);
+        if (nav.texto) setMsgs([...nova, { papel: 'ia', texto: nav.texto, provedor: nav.provedor, origem: 'navegador' }]);
+        else setErro(e.message + ' Também não consegui com a chave deste navegador' + (nav.erros?.length ? ` (${nav.erros.join('; ')}).` : '.') + ' Guarde a chave do Gemini ou do Groq em Configurações → IA.');
+      } else setErro(e.message);
+    }
     setPensando(false);
   };
   return html`<div class="cab"><div><h1>Chat IA</h1><p>Converse direto com Claude, ChatGPT, Grok, Gemini ou Groq, sem sair do painel. Pergunte sobre ofertas, criativos, nichos e funis.</p></div>
@@ -68,7 +80,7 @@ export function TelaChat() {
             ${!msgs.length ? html`<p class="mut peq" style="margin:0">Nenhuma mensagem ainda. Comece por uma sugestão abaixo ou escreva a sua pergunta.</p>
               <div class="chips">${SUGESTOES.map((s) => html`<button type="button" class="chip" onClick=${() => enviar(s)}>${s}</button>`)}</div>` : null}
             ${msgs.map((m) => html`<div class=${'chat-msg ' + (m.papel === 'usuario' ? 'eu' : 'ia')}>
-              ${m.papel === 'ia' ? html`<span class="chat-tag">${NOME[m.provedor] || 'IA'}</span>` : null}
+              ${m.papel === 'ia' ? html`<span class="chat-tag">${NOME[m.provedor] || 'IA'}${m.origem === 'navegador' ? ' · sua chave' : ''}</span>` : null}
               <p>${m.texto}</p></div>`)}
             ${pensando ? html`<div class="chat-msg ia"><span class="chat-tag">${provedor === 'auto' ? 'IA' : NOME[provedor]}</span><p class="mut">a pensar…</p></div>` : null}
             <div ref=${fim}></div>
@@ -84,9 +96,10 @@ export function TelaChat() {
         </div></div>
       <div class="painel-box"><div class="pb-cab"><h2>Provedores</h2></div><div class="pb-corpo col-gap">
         <div class="peq">IA no servidor: ${PROVEDORES.slice(1).map(([id, nome]) => `${nome.split(' (')[0]} (${CUSTO[id].toLowerCase()}) ${p[id] ? 'ligado' : 'desligado'}`).join(' · ')}.</div>
-        ${!algumLigado ? html`<div class="aviso-erro" role="alert">Nenhuma IA ligada ainda. O chat só responde depois de configurar a chave de pelo menos um provedor.</div>` : null}
+        ${!algumLigado ? html`<div class="aviso-erro" role="alert">Nenhuma IA ligada no servidor. O chat tenta a chave do Gemini ou do Groq guardada neste navegador (Configurações → IA); Claude, ChatGPT e Grok precisam da chave no servidor.</div>` : null}
         <p class="peq" style="margin:0">Para ligar: crie a chave no site do provedor e defina-a como variável <b>Production</b> na Vercel e como segredo no GitHub (depois faça novo deploy na Vercel). Chaves: Claude <code>ANTHROPIC_API_KEY</code>, ChatGPT <code>OPENAI_API_KEY</code>, Grok <code>XAI_API_KEY</code>, Gemini <code>GEMINI_API_KEY</code>, Groq <code>GROQ_API_KEY</code>, DeepSeek <code>DEEPSEEK_API_KEY</code>, OpenRouter <code>OPENROUTER_API_KEY</code>. Grátis, sem cartão: Gemini, Groq e OpenRouter. Passo a passo em docs/IA-E-APIFY.md e o estado de cada um em <a href="/config">Configurações → IA</a>.</p>
         <p class="mut peq" style="margin:0">Com “Automático”, o painel usa o primeiro provedor com chave, na ordem de <code>IA_PROVEDOR</code> (padrão: Claude → ChatGPT → Grok → Gemini → Groq → DeepSeek → OpenRouter). Cada resposta mostra qual provedor respondeu.</p>
+        <p class="mut peq" style="margin:0">Sem chave no servidor, o chat tenta a chave do Gemini ou do Groq guardada neste navegador (Configurações → IA). A chave fica só no navegador e nunca vai para o servidor.</p>
 
         <div><h3 class="peq" style="margin:0 0 6px">Sem chave de API</h3>
         <p class="mut peq" style="margin:0">Sem chave, o chat do minerador não responde — mas pode conversar grátis no chat web de cada IA (abre noutra aba). O chat web não liga ao minerador: para a IA analisar ofertas aqui dentro, é preciso a chave de API do provedor.</p>

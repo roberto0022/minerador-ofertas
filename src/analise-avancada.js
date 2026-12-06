@@ -8,6 +8,11 @@
 // - Função pura, sem imports e sem acesso a banco/rede: recebe só os dados já
 //   coletados e devolve um objeto serializável. Pode ser usada no servidor
 //   (src/score.js -> detalhePagina) e, no futuro, em qualquer outro lugar.
+// - `dependeVideo` nunca chega do servidor (detalhePagina não o calcula):
+//   fica sempre "não visível" até verificação manual na página/checkout.
+//   Não se infere de VSL (vídeo de vendas não é o entregável).
+// - `var7` é uma variação ABSOLUTA (nº de anúncios a mais/menos em 7 dias),
+//   não uma percentagem: nunca lhe juntar "%" no texto.
 // - NUNCA inventa um número. Campo não visível fica com pontos null,
 //   justificativa "não visível" e entra na lista `verificar` (revisão manual).
 // - Um veredito Diamante/Ouro só é dado com os sinais verificados; sem os
@@ -121,9 +126,16 @@ export function analisarAvancada(entrada = {}) {
   }
 
   // ---------- Risco de saturação (lê o Score v2, não o substitui) ----------
+  // `var7` é absoluto (anúncios a mais/menos em 7 dias): perder 30+ anúncios
+  // é queda forte mesmo sem percentagem. No texto, percentagem só quando
+  // existe crescimentoPct; senão, "menos N anúncios" (nunca "N%").
   const caindo = status === 'Saturando/caindo' || (ehNumero(crescimentoPct) && crescimentoPct <= -30) || (ehNumero(var7) && var7 <= -30);
+  const motivoQueda = status === 'Saturando/caindo' ? 'Score v2 marca Saturando/caindo.'
+    : ehNumero(crescimentoPct) ? `Queda de ${crescimentoPct}% na contagem: oferta a encolher.`
+    : ehNumero(var7) ? `Menos ${Math.abs(var7)} anúncios em 7 dias: oferta a encolher.`
+    : 'Score v2 marca Saturando/caindo.';
   const riscoSaturacao = caindo
-    ? { nivel: 'Alto', motivo: status === 'Saturando/caindo' ? 'Score v2 marca Saturando/caindo.' : `Queda de ${crescimentoPct ?? var7}% na contagem: oferta a encolher.` }
+    ? { nivel: 'Alto', motivo: motivoQueda }
     : (ehNumero(crescimentoPct) && crescimentoPct < 0) || dupMax >= 20 || contasMesmoCriativo >= 4
       ? { nivel: 'Médio', motivo: dupMax >= 20 ? `Criativo campeão duplicado ${dupMax}x e ${contasMesmoCriativo} contas com o mesmo criativo: muita cópia no ar.` : 'Contagem a cair ou muita concorrência com o mesmo criativo.' }
       : { nivel: 'Baixo', motivo: 'Sem sinal de queda: contagem estável ou a crescer, poucas contas a copiar o criativo.' };

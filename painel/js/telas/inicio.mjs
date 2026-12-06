@@ -60,7 +60,7 @@ export function TelaInicio() {
     <div class="cab"><div><h1>Hoje</h1><p>${nomePais(l.pais)}, ${meusNichos}${d?.ultimaBusca ? html`. O robô coletou ${relativo(d.ultimaBusca)}.` : '.'}</p></div>
       <a class="botao" href="/boas-vindas">Mudar nichos e país</a></div>
     <div class="hoje">
-      ${paraVoce.carregando || listas.carregando ? html`<div class="hoje-acao"><div class="esq-l" style="width:40%;margin:0"></div><div class="esq-l" style="width:80%;height:22px;margin:0"></div><div class="esq-l" style="width:60%;margin:0"></div></div>`
+      ${/* A ação do dia não espera pelas listas: /api/favoritos corria o ranking completo e era o pedido mais lento a segurar o herói (~30 s). As listas chegam depois e a ação atualiza sozinha. */ paraVoce.carregando ? html`<div class="hoje-acao"><div class="esq-l" style="width:40%;margin:0"></div><div class="esq-l" style="width:80%;height:22px;margin:0"></div><div class="esq-l" style="width:60%;margin:0"></div></div>`
         : html`<${AcaoDoDia} top=${paraVoce.dados?.itens?.[0]} listas=${listas.dados || []} iniciante=${iniciante} />`}
       <${Trilha} escaladas=${d?.escaladas} listas=${listas.dados || []} />
     </div>

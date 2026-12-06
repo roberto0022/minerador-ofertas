@@ -31,8 +31,9 @@ export function TelaMinerar() {
           <option value="apify">Apify (actor da Biblioteca de Anúncios)</option></select></label>
         ${fonte === 'apify' && apify.dados && !apify.dados.configurado ? html`<p class="peq">Atenção: Apify sem token — a busca vai falhar. Configure APIFY_TOKEN (ver docs/IA-E-APIFY.md).</p>` : null}
         ${fonte === 'apify' && apify.dados?.configurado ? html`<p class="peq mut">Apify ligada (actor ${apify.dados.actor}).</p>` : null}
+        ${fonte === 'apify' ? html`<p class="peq mut">Schema do actor não confirmado: confira o input em apify.com/jmlp/meta-ad-library-scraper. O input exato pode ser definido com APIFY_ACTOR_INPUT (ver docs/IA-E-APIFY.md).</p>` : null}
         ${!l.config?.nuvem ? html`<label class="check-l"><input type="checkbox" checked=${visivel} onChange=${(e) => setVisivel(e.target.checked)} /> mostrar o navegador (modo local)</label>` : null}
-        <button class="pri" onClick=${ir} disabled=${l.tarefa?.rodando}>${l.tarefa?.rodando ? 'Robô ocupado…' : 'Pedir busca ao robô'}</button>
+        <button class="pri" onClick=${ir} disabled=${l.tarefa?.rodando || (fonte === 'apify' && apify.carregando)}>${l.tarefa?.rodando ? 'Robô ocupado…' : fonte === 'apify' && apify.carregando ? 'A verificar a Apify…' : 'Pedir busca ao robô'}</button>
         ${l.config?.nuvem ? (l.tarefa?.acionamentoImediato
           ? html`<p class="peq mut">Acionamento imediato ligado: o robô começa em cerca de 1 minuto.</p>`
           : html`<p class="peq">Atenção: sem acionamento imediato, o pedido entra na fila e só começa quando o workflow automático "fila" rodar (a cada 5 min). Se passar de ~10 min sem começar, confira a aba Actions no GitHub — o workflow pode estar desativado. Para começar na hora, configure GITHUB_TOKEN e GITHUB_REPO na Vercel (ver docs/IA-E-APIFY.md).</p>`) : null}</div></div>
