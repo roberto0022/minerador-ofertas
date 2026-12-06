@@ -16,14 +16,27 @@ function ListaPalavras({ palavras, onTroca, placeholder }) {
     <input value=${nova} onInput=${(e) => setNova(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} onBlur=${add} placeholder=${placeholder || '+ palavra (Enter)'} /></div>`;
 }
 
-// IA grátis: o que o servidor tem e as chaves que ficam só neste navegador.
+// IA no servidor (5 provedores) + chaves que ficam só neste navegador (Gemini/Groq).
+// Claude, ChatGPT e Grok só funcionam com a chave no servidor (Vercel + GitHub Secrets);
+// sem a chave do provedor escolhido, nada é gerado por IA. Passo a passo: docs/IA-E-APIFY.md.
+const PROVEDORES_IA = [
+  ['claude', 'Claude (Anthropic)', 'ANTHROPIC_API_KEY', 'https://console.anthropic.com/settings/keys'],
+  ['chatgpt', 'ChatGPT (OpenAI)', 'OPENAI_API_KEY', 'https://platform.openai.com/api-keys'],
+  ['grok', 'Grok (xAI)', 'XAI_API_KEY', 'https://console.x.ai/'],
+  ['gemini', 'Gemini (Google AI Studio)', 'GEMINI_API_KEY', 'https://aistudio.google.com/apikey'],
+  ['groq', 'Groq', 'GROQ_API_KEY', 'https://console.groq.com/keys'],
+];
 function PainelIA() {
   const est = useDados('/api/ia/estado');
   const [g, setG] = useState(chaves.gemini), [q, setQ] = useState(chaves.groq);
   const p = est.dados?.provedores || {};
-  return html`<div class="painel-box"><div class="pb-cab"><h2>IA (grátis)</h2></div><div class="pb-corpo col-gap">
-    <div class="peq">IA no servidor: Gemini ${p.gemini ? 'ligado' : 'desligado'}, Groq ${p.groq ? 'ligado' : 'desligado'}.</div>
-    ${!p.gemini && !p.groq ? html`<details class="tecnico"><summary>Como ligar a IA no servidor</summary><p class="peq">Defina <code>GEMINI_API_KEY</code> ou <code>GROQ_API_KEY</code> nas variáveis do servidor (o passo a passo está no README).</p></details>` : null}
+  const ordem = est.dados?.ordem || [];
+  const algumLigado = PROVEDORES_IA.some(([id]) => p[id]);
+  return html`<div class="painel-box"><div class="pb-cab"><h2>IA</h2></div><div class="pb-corpo col-gap">
+    <div class="peq">IA no servidor: ${PROVEDORES_IA.map(([id, nome]) => `${nome} ${p[id] ? 'ligado' : 'desligado'}`).join(' · ')}.</div>
+    ${ordem.length ? html`<div class="peq mut">Ordem do fallback: ${ordem.join(' → ')} (mude com a variável IA_PROVEDOR).</div>` : null}
+    ${!algumLigado ? html`<details class="tecnico"><summary>Como ligar a IA no servidor</summary><p class="peq">Defina a chave do provedor que você quer usar nas variáveis da Vercel e nos segredos do GitHub (o passo a passo está em docs/IA-E-APIFY.md). Sem chave, a IA não gera nada.</p></details>` : null}
+    <p class="mut peq" style="margin:0">Onde pegar cada chave: ${PROVEDORES_IA.map(([id, nome, , url]) => html`<a href=${url} target="_blank" rel="noopener">${nome}</a>`).reduce((acc, el, i) => i ? html`${acc} · ${el}` : el, '')}. Chaves de Claude, ChatGPT e Grok só valem no servidor.</p>
     <p class="mut peq" style="margin:0">Ou salve sua própria chave grátis aqui. Ela fica só neste navegador e é usada quando o servidor não tem IA.
       Pegue em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> ou <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a>, sem cartão.</p>
     <div class="form-grade"><label class="campo">Chave do Gemini<input type="password" value=${g} onInput=${(e) => setG(e.target.value)} autocomplete="off" /></label>
@@ -31,6 +44,15 @@ function PainelIA() {
     <div class="linha"><button onClick=${() => { chaves.gemini = g.trim(); chaves.groq = q.trim(); aviso('Chaves salvas neste navegador'); }}>Salvar chaves no navegador</button>
       <span class="mut peq">${temWebGPU() ? 'Seu navegador também roda um modelo local (WebGPU).' : ''}</span></div>
     <p class="mut peq" style="margin:0">${est.dados?.aviso || ''}</p></div></div>`;
+}
+
+// Apify: mineração da Biblioteca de Anúncios sem o navegador do robô.
+function PainelApify() {
+  const est = useDados('/api/apify/estado');
+  const d = est.dados;
+  return html`<div class="painel-box"><div class="pb-cab"><h2>Apify</h2></div><div class="pb-corpo col-gap">
+    <div class="peq">Apify: ${d ? (d.configurado ? `ligada (actor ${d.actor})` : 'desligada — sem token') : 'carregando…'}.</div>
+    <p class="mut peq" style="margin:0">Para ligar: crie o token em <a href="https://console.apify.com/account/integrations" target="_blank" rel="noopener">Apify → Integrations</a> e defina <code>APIFY_TOKEN</code> como segredo no GitHub e variável na Vercel. O actor pode ser trocado com <code>APIFY_ACTOR_ID</code> (padrão: jmlp/meta-ad-library-scraper). Passo a passo em docs/IA-E-APIFY.md.</p></div></div>`;
 }
 
 export function TelaConfig() {
@@ -70,6 +92,7 @@ export function TelaConfig() {
           ${num('Filtro de preço padrão (R$)', c.precoMaxFiltro ?? 47, (v) => mudar({ precoMaxFiltro: v }))}</div></div></div>
         <${PainelAlertas} config=${c} mudar=${mudar} />
         <${PainelIA} />
+        <${PainelApify} />
         <${PainelExtensao} />
         <div class="painel-box"><div class="pb-cab"><h2>Anunciantes ignorados</h2></div><div class="pb-corpo">
           <p class="mut peq" style="margin-top:0">Marcas grandes são reconhecidas sozinhas (site muito acessado, empresa na Wikidata, página gigante, várias páginas no mesmo site sem checkout) e ficam ocultas. Use esta lista para esconder mais alguém (ou o botão de ocultar em cada oferta). Para mostrar de novo, tire o nome daqui: vale na próxima rodada do robô.</p>
