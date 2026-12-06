@@ -308,6 +308,17 @@ fieldset.grupo legend { font-size: var(--t-1); font-weight: 500; color: var(--ti
 pre.prompt { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--fonte-mono); background: var(--sup-2); border: 1px solid var(--linha); border-radius: var(--r-2); padding: 10px var(--e-3); font-size: var(--t-1); line-height: 1.55; max-height: 220px; overflow: auto; margin: 0; color: var(--tinta-2); }
 textarea.mono, .modal-corpo textarea { font-family: var(--fonte-mono); font-size: var(--t-1); }
 .log { background: var(--sup-2); color: var(--tinta-2); border: 1px solid var(--linha); border-radius: var(--r-3); padding: var(--e-3) 14px; font: 12px/1.6 var(--fonte-mono); max-height: 320px; overflow: auto; white-space: pre-wrap; }
+
+/* Chat IA: lista de mensagens, bolhas do usuário e da IA, envio. Só usa tokens
+   existentes, por isso funciona nos temas claro e escuro sem regra por tema. */
+.chat-lista { display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow: auto; padding: 2px; }
+.chat-msg { max-width: 85%; border: 1px solid var(--linha); border-radius: var(--r-2); padding: 9px 12px; background: var(--sup-2); }
+.chat-msg.eu { align-self: flex-end; background: var(--acento-fundo); border-color: var(--acento); }
+.chat-msg.ia { align-self: flex-start; }
+.chat-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-tag { display: inline-block; font-size: var(--t-1); font-weight: 600; color: var(--acento); margin-bottom: 4px; }
+.chat-envio { display: flex; gap: 8px; align-items: flex-end; }
+.chat-envio textarea { flex: 1; min-width: 0; }
 .lista-def { display: grid; grid-template-columns: minmax(110px, 140px) 1fr; gap: 6px var(--e-3); font-size: var(--t-2); margin: 0; }
 .lista-def dt { color: var(--suave); } .lista-def dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .linha-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: var(--e-2) 0; border-bottom: 1px solid var(--linha); }

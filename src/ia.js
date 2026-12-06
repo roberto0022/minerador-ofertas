@@ -4,6 +4,8 @@
 // Sem chave ou com a cota esgotada, devolve o prompt pronto para copiar (a interface ainda
 // pode tentar o modelo no navegador). Nada funciona sem a chave do provedor escolhido.
 // Cache obrigatório: cada resultado fica salvo em ia_cache e nunca é gerado duas vezes.
+// Exceção: `chat()` (Chat IA do painel) não usa cache — cada mensagem vai ao provedor
+// escolhido e a conversa fica só na sessão do navegador, sem gravar na base.
 import crypto from 'node:crypto';
 import { get, run, agora } from './db.js';
 
@@ -133,6 +135,43 @@ export async function gerar({ tarefa, entrada, prompt, json = true, validar = ()
     } catch (e) { erros.push(`${nome}: ${e.message}`); }
   }
   return { semIA: true, prompt, chave, erros };
+}
+
+// ---------- Chat IA do painel ----------
+// Nomes e variáveis de ambiente por provedor (só o NOME da variável vai para a
+// mensagem de erro — o valor da chave nunca sai daqui, nem para logs).
+export const NOME_PROVEDOR = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok', gemini: 'Gemini', groq: 'Groq' };
+export const CHAVE_PROVEDOR = { claude: 'ANTHROPIC_API_KEY', chatgpt: 'OPENAI_API_KEY', grok: 'XAI_API_KEY', gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY' };
+
+// Conversa livre com um provedor. `mensagens` é [{ papel: 'usuario'|'ia', texto }]
+// (a última é a pergunta atual); só as últimas 10 trocas entram no prompt e cada
+// texto é cortado a 2000 caracteres, para a conversa não estourar o contexto.
+// Sem cache: a mesma pergunta duas vezes chama o provedor duas vezes. Sem a chave
+// do provedor escolhido, lança um erro claro em pt-BR (nunca devolve a chave).
+export async function chat({ provedor, mensagens }) {
+  const p = provedores();
+  const FUNCOES = { claude, chatgpt, grok, gemini, groq };
+  let nome = String(provedor || '').trim().toLowerCase();
+  if (!ORDEM_PADRAO.includes(nome)) nome = ordemProvedores().find((n) => p[n]) || '';
+  if (!nome) throw new Error('Nenhuma IA configurada: põe a chave de um provedor (ex.: ANTHROPIC_API_KEY para o Claude) nas variáveis da Vercel (Production) e nos segredos do GitHub. Passo a passo em docs/IA-E-APIFY.md.');
+  if (!p[nome]) throw new Error(`${NOME_PROVEDOR[nome]} não configurado: põe ${CHAVE_PROVEDOR[nome]} nas variáveis da Vercel (Production) e nos segredos do GitHub. Passo a passo em docs/IA-E-APIFY.md.`);
+  const lista = (Array.isArray(mensagens) ? mensagens : []).slice(-20).map((m) => ({
+    papel: (m.papel === 'ia' || m.role === 'assistant') ? 'ia' : 'usuario',
+    texto: String(m.texto || m.content || '').trim().slice(0, 2000),
+  })).filter((m) => m.texto);
+  if (!lista.length || lista[lista.length - 1].papel !== 'usuario') throw new Error('escreva uma mensagem para a IA');
+  const conversa = lista.map((m) => `${m.papel === 'ia' ? 'Assistente' : 'Você'}: ${m.texto}`).join('\n\n');
+  const prompt = `Você é o assistente do Minerador, um painel de ofertas low ticket da Biblioteca de Anúncios da Meta. Responda em português do Brasil, de forma direta e prática, com passos curtos. Ajude com: analisar ofertas e criativos, escrever hooks, copies e roteiros, sugerir nichos e preços, e explicar o funil (front, bump, upsell). Não invente números de anúncios, preços ou resultados — se não souber, diga o que verificar à mão.\n\n${conversa}`.slice(0, 12000);
+  let txt;
+  try {
+    txt = await FUNCOES[nome](prompt, false);
+  } catch (e) {
+    throw new Error(e.message.startsWith(NOME_PROVEDOR[nome]) ? e.message : `${NOME_PROVEDOR[nome]}: ${e.message}`);
+  }
+  txt = String(txt || '').trim();
+  if (!txt) throw new Error(`${NOME_PROVEDOR[nome]} devolveu uma resposta vazia — tente de novo`);
+  await contar(nome);
+  return { resposta: txt, provedor: nome };
 }
 
 // ---------- tarefas de IA ----------

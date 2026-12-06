@@ -349,6 +349,25 @@ async function atender(req, res) {
         await salvarTranscricao(String(b.ad_id), String(b.texto), b.idioma, String(b.fonte || 'navegador').slice(0, 20));
         return json(res, { ok: true });
       }
+      if (rota === '/api/ia/chat' && req.method === 'POST') {
+        // Chat IA do painel: conversa livre com o provedor escolhido (ou o primeiro
+        // com chave, na ordem de IA_PROVEDOR). Histórico só na sessão do navegador:
+        // nada é gravado na base e nada é cacheado. Sem a chave do provedor, devolve
+        // erro claro em pt-BR em vez de responder — a chave nunca vai na resposta.
+        const b = await corpo(req);
+        const mensagem = String(b.mensagem || '').trim();
+        if (!mensagem) return json(res, { erro: 'escreva uma mensagem para a IA' }, 400);
+        if (mensagem.length > 4000) return json(res, { erro: 'mensagem muito longa (máximo 4000 caracteres)' }, 400);
+        const historico = (Array.isArray(b.historico) ? b.historico : []).slice(-20).map((m) => ({
+          papel: m.papel === 'ia' ? 'ia' : 'usuario', texto: String(m.texto || '').slice(0, 2000),
+        }));
+        try {
+          return json(res, await ia.chat({ provedor: b.provedor, mensagens: [...historico, { papel: 'usuario', texto: mensagem }] }));
+        } catch (e) {
+          const semChave = /não configurado/i.test(e.message);
+          return json(res, { erro: e.message }, semChave ? 400 : 502);
+        }
+      }
       return json(res, { erro: 'rota de IA não encontrada' }, 404);
     }
     if (rota === '/api/padroes' || rota === '/api/padroes/resumo') {

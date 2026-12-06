@@ -48,11 +48,11 @@ Cada chave tem de estar em **dois sítios**:
    o robô corre.
 
    > **Nota:** as 4 linhas de `env` novas (`APIFY_TOKEN`, `ANTHROPIC_API_KEY`,
-   > `OPENAI_API_KEY`, `XAI_API_KEY`) nos dois workflows **não** vão neste PR:
-   > a app do GitHub não tem permissão para editar ficheiros em
-   > `.github/workflows` (403). Aplique-as à mão no passo do PR (são 4 linhas
-   > em cada ficheiro, a seguir às chaves `GEMINI_API_KEY`/`GROQ_API_KEY` já
-   > lá) — sem elas, o robô não recebe as chaves de IA nem da Apify.
+   > `OPENAI_API_KEY`, `XAI_API_KEY`) nos dois workflows **não** foram neste
+   > PR: a app do GitHub não tem permissão para editar ficheiros em
+   > `.github/workflows` (403). Foram aplicadas à mão depois do merge
+   > (commits `f2cfb6c` em `minerador.yml` e `28414d1` em `fila.yml`) — sem
+   > elas, o robô não recebe as chaves de IA nem da Apify.
 
 O script `configurar-chaves.ps1` (Windows, na raiz do repo) faz os dois de
 uma vez: lê cada chave escondida, testa-a e grava-a no GitHub e na Vercel.
@@ -144,3 +144,33 @@ a rolagem é limitada (`semNovos >= 3` para), as tentativas são no máximo 3
 com recuo (30 s, 90 s) e cada palavra grava com `salvarAnuncios`/`salvarBusca`
 — não há loop sem gravar. Não se mexeu no coletor, que já funcionou na
 rodada manual.
+
+## 6. Chat IA (conversar com Claude, ChatGPT, Grok, Gemini ou Groq no painel)
+
+1. No menu do painel, abra **Chat IA** (ao lado de Estúdio). Escolha o
+   provedor no seletor — ou deixe **Automático**, que usa o primeiro
+   provedor com chave, na ordem de `IA_PROVEDOR` (padrão: Claude → ChatGPT
+   → Grok → Gemini → Groq). Cada resposta mostra qual provedor respondeu.
+2. Escreva a pergunta e envie (Enter envia, Shift+Enter quebra a linha).
+   Pergunte sobre ofertas, criativos, nichos, preços e funis — por exemplo:
+   "Analise esta oferta para mim", "Escreva 5 hooks novos para um kit de
+   atividades infantis em PDF, R$19,90" ou "Que nicho low ticket devo
+   minerar hoje e por quê?".
+3. A conversa fica **só nesta sessão**: ao sair da tela ou recarregar, ela
+   some — nada é gravado na base e nada é cacheado no servidor (ao contrário
+   das análises de criativo, que usam o cache `ia_cache`). O botão **Nova
+   conversa** limpa a tela. Só as últimas 10 trocas vão ao provedor e cada
+   mensagem é cortada a 4000 caracteres.
+4. **Sem chave, o chat não responde:** devolve um erro claro em pt-BR
+   (ex.: "Claude não configurado: põe ANTHROPIC_API_KEY nas variáveis da
+   Vercel (Production) e nos segredos do GitHub"). Para ligar, crie a chave
+   na tabela da secção 1 e ponha-a nos dois sítios da secção 2 (Vercel
+   Production + GitHub Secrets), depois faça novo deploy na Vercel. O
+   estado de cada provedor (ligado/desligado) aparece na própria tela do
+   chat e em Configurações → IA.
+5. Detalhes técnicos: rota `POST /api/ia/chat` (`src/app.js`) com
+   `{ provedor, mensagem, historico? }`, que chama `chat()` em `src/ia.js`
+   — o mesmo provedor escolhido, sem fallback para outro quando a chave
+   dele existe mas a chamada falha (o erro do provedor é devolvido como
+   está). Cada resposta conta no `uso_diario` (`ia_<provedor>`), como as
+   outras chamadas de IA. A chave nunca volta na resposta nem vai para logs.
