@@ -1,4 +1,4 @@
-// Casca do painel: entrada pública, login, boas-vindas, menu de 7 itens, busca global, conta, ajuda e rotas.
+// Casca do painel: entrada pública, login, boas-vindas, menu de 8 itens, busca global, conta, ajuda e rotas.
 import { render } from 'preact';
 import { useEffect, useRef, useState, useErrorBoundary } from 'preact/hooks';
 import { html, loja, definir, useLoja, useRota, navegar, api, post, aviso, acompanhar, PAISES, nomePais, fmt, nichoPorNome } from './base.mjs';
@@ -13,6 +13,7 @@ import { TelaListas } from './telas/listas.mjs';
 import { TelaCalculadoras } from './telas/calculadoras.mjs';
 import { TelaPrompts, TelaMetodo } from './telas/conteudo.mjs';
 import { TelaMinerar } from './telas/minerar.mjs';
+import { TelaChat } from './telas/chat.mjs';
 import { TelaConfig } from './telas/config.mjs';
 import { TelaUso } from './telas/uso.mjs';
 import { BoasVindas } from './telas/boasvindas.mjs';
@@ -20,13 +21,14 @@ import { TelaReferencias } from './telas/referencias.mjs';
 import { TelaEscalar } from './telas/escalar.mjs';
 import { TelaRelatorio } from './telas/alertas.mjs';
 
-// Sete lugares, na ordem do trabalho: encontrar → validar → modelar (Estúdio) → acompanhar (listas) → escalar.
+// Oito lugares, na ordem do trabalho: encontrar → validar → modelar (Estúdio) → conversar com a IA → acompanhar (listas) → escalar.
 const MENU = [
   ['/', 'Início', 'inicio', (c) => c === '/'],
   ['/ofertas', 'Ofertas', 'ofertas', (c) => /^\/(ofertas|oferta\/|comparar)/.test(c)],
   ['/criativos', 'Criativos', 'anuncios', (c) => /^\/(criativos|referencias)/.test(c)],
   ['/sites', 'Validar', 'validar', (c) => /^\/(sites|site\/|gateways)/.test(c)],
   ['/prompts', 'Estúdio', 'estudio', (c) => c.startsWith('/prompts')],
+  ['/chat', 'Chat IA', 'prompts', (c) => c === '/chat'],
   ['/listas', 'Minhas listas', 'listas', (c) => c.startsWith('/listas')],
   ['/calculadoras', 'Escalar', 'raio', (c) => /^\/(calculadoras|escalar)/.test(c)],
 ];
@@ -58,6 +60,7 @@ const ROTAS = [
   [/^\/prompts$/, () => html`<${TelaPrompts} />`],
   [/^\/metodo$/, () => html`<${TelaMetodo} />`],
   [/^\/minerar$/, () => html`<${TelaMinerar} />`],
+  [/^\/chat$/, () => html`<${TelaChat} />`],
   [/^\/config$/, () => html`<${TelaConfig} />`],
   [/^\/uso$/, () => html`<${TelaUso} />`],
   [/^\/boas-vindas$/, () => html`<${BoasVindas} />`],
@@ -80,7 +83,7 @@ function Menu({ caminho }) {
 
 // Celular: as quatro telas mais usadas + "Mais" (o resto do menu e a conta numa folha).
 function BarraInferior({ caminho, onMais }) {
-  const itens = [MENU[0], MENU[1], MENU[2], MENU[5]];
+  const itens = [MENU[0], MENU[1], MENU[2], MENU[6]];
   const noMais = !itens.some(([, , , ativo]) => ativo(caminho));
   return html`<nav class="barra-inf" aria-label="Principal">
     ${itens.map(([href, nome, i, ativo]) => html`<a href=${href} class=${ativo(caminho) ? 'ativo' : ''} aria-current=${ativo(caminho) ? 'page' : null}><${Ic} n=${i} />${nome === 'Minhas listas' ? 'Listas' : nome}</a>`)}
@@ -100,7 +103,7 @@ function ItensConta({ onFechar, onAjuda, comSecoes }) {
   const l = useLoja();
   const escuro = (l.tema || document.documentElement.dataset.tema) === 'escuro';
   return html`
-    ${comSecoes ? html`${[MENU[3], MENU[4], MENU[6]].map(([href, nome, i]) => html`<a href=${href} onClick=${onFechar}><${Ic} n=${i} />${nome}</a>`)}<hr />` : null}
+    ${comSecoes ? html`${[MENU[3], MENU[4], MENU[5], MENU[7]].map(([href, nome, i]) => html`<a href=${href} onClick=${onFechar}><${Ic} n=${i} />${nome}</a>`)}<hr />` : null}
     <a href="/minerar" onClick=${onFechar}><${Ic} n="minerar" />Minerar agora</a>
     <a href="/relatorio" onClick=${onFechar}><${Ic} n="uso" />Relatório da semana</a>
     <button type="button" onClick=${() => { onFechar(); onAjuda(); }}><${Ic} n="ajuda" />Como usar esta tela</button>
