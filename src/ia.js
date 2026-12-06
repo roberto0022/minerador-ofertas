@@ -1,5 +1,8 @@
-// Camada de IA com custo zero. Ordem: Gemini (nível grátis do AI Studio) → Groq (nível grátis) → sem IA.
-// Sem chave ou com a cota esgotada, devolve o prompt pronto para copiar (a interface ainda pode tentar o modelo no navegador).
+// Camada de IA. Provedores selecionáveis por IA_PROVEDOR (lista separada por vírgula, ex.:
+// "claude,chatgpt,grok,gemini,groq"); sem IA_PROVEDOR vale a ordem padrão abaixo e o
+// `gerar()` tenta cada provedor com chave, na ordem configurada, até um responder.
+// Sem chave ou com a cota esgotada, devolve o prompt pronto para copiar (a interface ainda
+// pode tentar o modelo no navegador). Nada funciona sem a chave do provedor escolhido.
 // Cache obrigatório: cada resultado fica salvo em ia_cache e nunca é gerado duas vezes.
 import crypto from 'node:crypto';
 import { get, run, agora } from './db.js';
@@ -8,7 +11,21 @@ const GEMINI_MODELOS = (process.env.GEMINI_MODELO || 'gemini-2.5-flash,gemini-2.
 const GROQ_MODELOS = (process.env.GROQ_MODELO || 'llama-3.3-70b-versatile,llama-3.1-8b-instant').split(',');
 const hoje = () => new Date().toISOString().slice(0, 10);
 
-export const provedores = () => ({ gemini: !!process.env.GEMINI_API_KEY, groq: !!process.env.GROQ_API_KEY });
+// Ordem padrão do fallback. IA_PROVEDOR reordena (e pode restringir) a lista; nomes
+// desconhecidos são ignorados e os provedores fora da lista entram depois, na ordem padrão.
+const ORDEM_PADRAO = ['claude', 'chatgpt', 'grok', 'gemini', 'groq'];
+export function ordemProvedores() {
+  const pedido = String(process.env.IA_PROVEDOR || '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => ORDEM_PADRAO.includes(s));
+  return [...new Set([...pedido, ...ORDEM_PADRAO])];
+}
+
+export const provedores = () => ({
+  claude: !!process.env.ANTHROPIC_API_KEY,
+  chatgpt: !!process.env.OPENAI_API_KEY,
+  grok: !!process.env.XAI_API_KEY,
+  gemini: !!process.env.GEMINI_API_KEY,
+  groq: !!process.env.GROQ_API_KEY,
+});
 export const chaveCache = (tarefa, entrada) => tarefa + ':' + crypto.createHash('sha1').update(typeof entrada === 'string' ? entrada : JSON.stringify(entrada)).digest('hex').slice(0, 24);
 
 export async function lerCache(chave) {
@@ -27,6 +44,42 @@ async function contar(nome) {
 function lerJSON(txt) {
   const t = String(txt || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try { return JSON.parse(t); } catch { const m = t.match(/[[{][\s\S]*[\]}]/); if (m) return JSON.parse(m[0]); throw new Error('resposta da IA não é JSON'); }
+}
+
+// Claude (Anthropic Messages API; não é OpenAI-compatible: outro formato de pedido e resposta).
+async function claude(prompt, json) {
+  const modelo = process.env.ANTHROPIC_MODELO || 'claude-sonnet-4-5';
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    signal: AbortSignal.timeout(50000),
+    body: JSON.stringify({ model: modelo, max_tokens: 4000, messages: [{ role: 'user', content: prompt }] }),
+  });
+  if (!r.ok) throw new Error(`Claude HTTP ${r.status}${r.status === 429 ? ' (cota esgotada)' : ''}`);
+  const d = await r.json();
+  return (d.content || []).map((p) => p.text || '').join('') || '';
+}
+
+// Chamadas OpenAI-compatible (mesmo formato de pedido/resposta): ChatGPT e Grok.
+// `url` e `key` mudam; o modelo vem da variável de cada provedor.
+async function openAICompativel({ url, key, modelo, prompt, json, nome }) {
+  const r = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(50000),
+    body: JSON.stringify({ model: modelo, temperature: 0.8, messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) }),
+  });
+  if (!r.ok) throw new Error(`${nome} HTTP ${r.status}${r.status === 429 ? ' (cota esgotada)' : ''}`);
+  const d = await r.json();
+  return d.choices?.[0]?.message?.content || '';
+}
+
+async function chatgpt(prompt, json) {
+  return openAICompativel({ url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_API_KEY,
+    modelo: process.env.OPENAI_MODELO || 'gpt-4o-mini', prompt, json, nome: 'ChatGPT' });
+}
+
+async function grok(prompt, json) {
+  return openAICompativel({ url: 'https://api.x.ai/v1/chat/completions', key: process.env.XAI_API_KEY,
+    modelo: process.env.XAI_MODELO || 'grok-4', prompt, json, nome: 'Grok' });
 }
 
 async function gemini(prompt, json) {
@@ -66,7 +119,9 @@ export async function gerar({ tarefa, entrada, prompt, json = true, validar = ()
   const cache = await lerCache(chave);
   if (cache) return cache;
   const p = provedores(), erros = [];
-  for (const [nome, fn] of [['gemini', gemini], ['groq', groq]]) {
+  const FUNCOES = { claude, chatgpt, grok, gemini, groq };
+  for (const nome of ordemProvedores()) {
+    const fn = FUNCOES[nome];
     if (!p[nome]) continue;
     try {
       const txt = await fn(prompt, json);
