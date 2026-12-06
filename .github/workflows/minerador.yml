@@ -53,6 +53,10 @@ jobs:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           TELEGRAM_CANAL_ID: ${{ secrets.TELEGRAM_CANAL_ID }}
           PAINEL_URL: ${{ vars.PAINEL_URL }}
           LIMITE_PAGINAS_EXECUCAO: ${{ vars.LIMITE_PAGINAS_EXECUCAO || '500' }}
