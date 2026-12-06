@@ -39,6 +39,10 @@ export function TelaOfertas() {
 
   const limpar = () => mudar(Object.fromEntries(Object.keys(padrao).filter((k) => !['aba', 'visao'].includes(k)).map((k) => [k, padrao[k]])));
   const total = formatoOk && f.aba === 'anunciantes' ? r.dados.total : formatoOk ? itens.length : null;
+  // País atual sem nenhuma oferta low ticket: o seletor mostra "0 low
+  // ticket", e a lista vazia explica porquê em vez de parecer um erro.
+  const paisAtual = (l.paises || []).find((p) => p.pais === l.pais);
+  const semLowNestePais = paisAtual && paisAtual.lowTicket === 0;
 
   return html`
     <div class="cab"><div><h1>Ofertas</h1><p>${nomePais(l.pais)}: quem está anunciando mais, há mais tempo e crescendo.</p></div>
@@ -83,7 +87,7 @@ export function TelaOfertas() {
     ${r.erro ? html`<${Erro} msg=${r.erro} />` : !formatoOk ? html`<${Esqueleto} cards=${f.visao === 'cards' && f.aba === 'anunciantes' ? 8 : 0} linhas=${10} />` : f.aba === 'checkout' ? html`<${ListaCheckout} lista=${itens} />` : html`
       ${!itens.length && aoVivo ? html`<${Vazio} titulo=${'Buscando ' + (f.busca ? `"${f.busca}"` : f.nicho) + ' agora'} texto="As ofertas aparecem aqui em instantes, conforme o robô lê a Biblioteca de Anúncios. Não precisa recarregar." />`
       : !itens.length && f.busca ? html`<${Vazio} titulo=${`Nada encontrado para "${f.busca}"`} texto="O robô procurou na Biblioteca de Anúncios e não achou ofertas com esses filtros. Tente outra palavra ou tire o limite de preço e o tipo." acao="Limpar filtros" onAcao=${limpar} />`
-      : !itens.length ? html`<${Vazio} titulo="Nenhuma oferta com esses filtros" texto=${f.tipo ? 'Tente "Qualquer preço" ou o atalho Infoproduto. Ofertas ainda sem classificação aparecem em Filtros, Tipo de oferta, Todos.' : 'Mude os filtros ou peça ao robô para minerar novas palavras.'}
+      : !itens.length ? html`<${Vazio} titulo="Nenhuma oferta com esses filtros" texto=${(f.tipo ? 'Tente "Qualquer preço" ou o atalho Infoproduto. Ofertas ainda sem classificação aparecem em Filtros, Tipo de oferta, Todos.' : 'Mude os filtros ou peça ao robô para minerar novas palavras.') + (semLowNestePais ? ` Neste país há ${fmt(paisAtual.paginas)} páginas com anúncios ativos, mas nenhuma low ticket — troque o país no seletor do topo.` : '')}
         acao="Limpar filtros" onAcao=${limpar} />`
       : f.visao === 'cards' ? html`<div class="feed">${itens.map((p) => html`<${CartaoOferta} p=${p} selecionado=${l.comparar.includes(p.page_id)} onSelecionar=${comparar.alternar} />`)}</div>`
       : html`<div class="painel-box rolar"><${TabelaOfertas} itens=${itens} /></div>`}

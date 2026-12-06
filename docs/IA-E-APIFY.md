@@ -90,7 +90,11 @@ provedores, ligado/desligado, e a ordem).
    (ex.: `automatic/facebook-ads-library-scraper`).
 4. Na tela "Minerar agora", escolha a fonte **Apify**. Se não houver token,
    o painel avisa e não deixa pedir a busca. O estado aparece também em
-   Configurações → Apify (nunca mostra o token).
+   Configurações → Apify (nunca mostra o token). Enquanto o estado da Apify
+   ainda está a carregar, o botão "Pedir busca ao robô" fica desativado
+   ("A verificar a Apify…") para não deixar pedir a busca antes de saber se
+   há token. O aviso de schema não confirmado aparece também na tela
+   "Minerar agora" e em Configurações → Apify.
 5. A tarefa `apify` não usa navegador (Playwright): corre o actor, grava os
    anúncios com `salvarAnuncios` + `salvarBusca` e as ofertas aparecem no
    ranking como na mineração direta.
@@ -167,12 +171,18 @@ O seletor mostra o custo de cada um: **Grátis** (Gemini, Groq, OpenRouter),
    das análises de criativo, que usam o cache `ia_cache`). O botão **Nova
    conversa** limpa a tela. Só as últimas 10 trocas vão ao provedor e cada
    mensagem é cortada a 4000 caracteres.
-4. **Sem chave, o chat não responde:** devolve um erro claro em pt-BR
-   (ex.: "Claude não configurado: põe ANTHROPIC_API_KEY nas variáveis da
-   Vercel (Production) e nos segredos do GitHub"). Para ligar, crie a chave
-   na tabela da secção 1 e ponha-a nos dois sítios da secção 2 (Vercel
-   Production + GitHub Secrets), depois faça novo deploy na Vercel. O
-   estado de cada provedor (ligado/desligado) aparece na própria tela do
+4. **Sem chave no servidor, o chat tenta a chave do navegador (só Gemini/Groq):**
+   se o servidor devolve "não configurado" e o provedor é Gemini, Groq ou
+   Automático, o painel tenta a chave guardada neste navegador
+   (Configurações → IA, `painel/js/ia.mjs` `chatNavegador()`). A chave fica
+   só no navegador e nunca vai para o servidor, logs ou base; a resposta
+   fica marcada com "· sua chave". Claude, ChatGPT e Grok não têm chave no
+   navegador e precisam da chave no servidor — aí o chat devolve um erro
+   claro em pt-BR (ex.: "Claude não configurado: põe ANTHROPIC_API_KEY nas
+   variáveis da Vercel (Production) e nos segredos do GitHub"). Para ligar,
+   crie a chave na tabela da secção 1 e ponha-a nos dois sítios da secção 2
+   (Vercel Production + GitHub Secrets), depois faça novo deploy na Vercel.
+   O estado de cada provedor (ligado/desligado) aparece na própria tela do
    chat e em Configurações → IA.
 5. Detalhes técnicos: rota `POST /api/ia/chat` (`src/app.js`) com
    `{ provedor, mensagem, historico? }`, que chama `chat()` em `src/ia.js`
@@ -180,6 +190,9 @@ O seletor mostra o custo de cada um: **Grátis** (Gemini, Groq, OpenRouter),
    dele existe mas a chamada falha (o erro do provedor é devolvido como
    está). Cada resposta conta no `uso_diario` (`ia_<provedor>`), como as
    outras chamadas de IA. A chave nunca volta na resposta nem vai para logs.
+6. Prazos: cada provedor tem 15 s por chamada e o `gerar()` tem um prazo
+   global de ~50 s no fallback (abaixo do limite de 60 s da Vercel); no
+   chat, um só provedor, pior caso 30 s (Gemini/Groq tentam 2 modelos).
 
 ## 7. IAs grátis e sem chave de API — o que é grátis de verdade
 
@@ -214,3 +227,51 @@ Gemini, Groq ou OpenRouter (tabela da secção 1) e ponha-a na Vercel
 3. Se quiser uma segunda IA grátis, repita com **Groq** ou **OpenRouter**.
 4. Opcional: ponha `IA_PROVEDOR=gemini,groq,openrouter,deepseek` para o
    fallback tentar as grátis primeiro.
+
+## 8. Correções da auditoria de 2026-12-06 (PR #5)
+
+Auditoria de código (PRs #1–#3) + QA no navegador (2026-12-06 15:04–15:09).
+Nada foi executado — só leitura de código e `node --check` (parse).
+
+- **B1 — `src/score.js` `detalhePagina()`:** o SELECT de checkouts não trazia
+  `bumps`, por isso `bumpsAvancada`/`temBump` eram sempre vazios e Diamante/
+  Ouro e os order bumps da aba Funil nunca apareciam. `bumps` acrescentado
+  ao SELECT (a coluna existe desde a migração v6, `src/migracoes.js`).
+- **B2 — `src/score.js` `detalhePagina()`:** a deteção de PDF/e-book só lia
+  produto/título do anúncio e quase tudo caía em "Revisão". Agora lê também
+  o texto completo da página (`analise.texto`, guardado pelo analisador em
+  `src/analisador.js`, cortado a 8000 caracteres), descrição, manchetes e os
+  textos dos anúncios; o regex inclui `apostila|material`.
+  `dependeVideo` fica sempre "não visível" até verificação manual — não se
+  infere de VSL (ver `src/analise-avancada.js`).
+- **I1 — `src/ia.js`:** timeout por provedor de 50 s para 15 s (5 chamadas)
+  e prazo global de ~50 s no loop de fallback do `gerar()` — antes, 7
+  provedores a 50 s podiam morrer no limite de 60 s da Vercel.
+- **I2 — Chat IA (`painel/js/telas/chat.mjs`, `painel/js/ia.mjs`):** quando o
+  servidor não tem a chave, o chat tenta a chave do Gemini/Groq guardada no
+  navegador (`chatNavegador()`); Claude, ChatGPT e Grok só valem no servidor.
+- **I4 — `src/score.js`:** a contagem de anunciantes do nicho incluía a
+  própria oferta; agora subtrai 1.
+- **I5 — `src/app.js` `enfileirar()`:** a duplicata comparava só a descrição;
+  agora compara tipo + args (JSON) + descrição (cobre max/top/fonte).
+- **I6 — `painel/js/telas/minerar.mjs`:** o botão "Pedir busca ao robô" fica
+  desativado enquanto o estado da Apify carrega ("A verificar a Apify…").
+- **C1 — `src/analise-avancada.js`:** `var7` é variação absoluta, não
+  percentagem: o motivo mostra `crescimentoPct` com `%` quando existe, senão
+  "Menos N anúncios em 7 dias" (nunca "N%").
+- **I3 — Apify (schema não confirmado):** nada inventado; o aviso continua
+  visível na tela "Minerar agora" e em Configurações → Apify, e o input é
+  configurável via `APIFY_ACTOR_INPUT` (secção 4.3).
+- **MX vazio (QA):** o contador do seletor de país contava páginas com
+  anúncios ativos, mas a lista de Ofertas só mostra low ticket — o MX tinha
+  61 páginas e 0 low ticket e abria vazia. `paisesComDados()` devolve agora
+  também `lowTicket` por país e o seletor mostra "(N low ticket)"; a lista
+  vazia explica quando o país tem 0 low ticket. Nenhum dado da base mudado.
+  O país padrão do código já era BR; o MX vinha do perfil/`localStorage`.
+- **Lentidão ~30–35 s (QA):** o Início disparava 4 pedidos em paralelo e
+  cada um corria o ranking completo; `listaFavoritos()` corria o ranking
+  mesmo sem favoritos de página e o herói esperava por ele.
+  `listaFavoritos()` só corre o ranking com favoritos de página, o herói já
+  não espera pelas listas, e `api()` tem timeout de 55 s. Tempo real no
+  servidor **não foi medido** — confirmar no painel se o Início abre mais
+  depressa.

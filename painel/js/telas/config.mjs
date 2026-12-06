@@ -17,6 +17,8 @@ function ListaPalavras({ palavras, onTroca, placeholder }) {
 }
 
 // IA no servidor (7 provedores) + chaves que ficam só neste navegador (Gemini/Groq).
+// O Chat IA usa a chave do navegador (Gemini/Groq) quando o servidor não tem
+// a chave — ver painel/js/telas/chat.mjs. Claude, ChatGPT e Grok só valem no servidor.
 // Claude, ChatGPT e Grok só funcionam com a chave no servidor (Vercel + GitHub Secrets);
 // sem a chave do provedor escolhido, nada é gerado por IA. Passo a passo: docs/IA-E-APIFY.md.
 // Grátis, sem cartão: Gemini, Groq e OpenRouter. DeepSeek é muito barato.
@@ -52,7 +54,7 @@ function PainelIA() {
     <div><h3 class="peq" style="margin:0 0 6px">Sem chave de API</h3>
     <p class="mut peq" style="margin:0">Sem chave, a IA do minerador não gera nada — mas pode conversar grátis no chat web de cada IA (abre noutra aba). O chat web não liga ao minerador: Claude e ChatGPT só entram aqui com chave de API paga. Grátis aqui dentro: Gemini, Groq e OpenRouter (chave grátis, sem cartão).</p>
     <p class="peq" style="margin:6px 0 0">${CHATS_WEB.map(([nome, url]) => html`<a href=${url} target="_blank" rel="noopener">${nome}</a>`).reduce((acc, el, i) => i ? html`${acc} · ${el}` : el, '')}</p></div>
-    <p class="mut peq" style="margin:0">Ou salve sua própria chave grátis aqui. Ela fica só neste navegador e é usada quando o servidor não tem IA.
+    <p class="mut peq" style="margin:0">Ou salve sua própria chave grátis aqui. Ela fica só neste navegador e é usada quando o servidor não tem IA — inclusive no Chat IA (só Gemini/Groq; Claude, ChatGPT e Grok precisam da chave no servidor).
       Pegue em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> ou <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a>, sem cartão.</p>
     <div class="form-grade"><label class="campo">Chave do Gemini<input type="password" value=${g} onInput=${(e) => setG(e.target.value)} autocomplete="off" /></label>
       <label class="campo">Chave do Groq<input type="password" value=${q} onInput=${(e) => setQ(e.target.value)} autocomplete="off" /></label></div>
@@ -67,7 +69,8 @@ function PainelApify() {
   const d = est.dados;
   return html`<div class="painel-box"><div class="pb-cab"><h2>Apify</h2></div><div class="pb-corpo col-gap">
     <div class="peq">Apify: ${d ? (d.configurado ? `ligada (actor ${d.actor})` : 'desligada — sem token') : 'carregando…'}.</div>
-    <p class="mut peq" style="margin:0">Para ligar: crie o token em <a href="https://console.apify.com/account/integrations" target="_blank" rel="noopener">Apify → Integrations</a> e defina <code>APIFY_TOKEN</code> como segredo no GitHub e variável na Vercel. O actor pode ser trocado com <code>APIFY_ACTOR_ID</code> (padrão: jmlp/meta-ad-library-scraper). Passo a passo em docs/IA-E-APIFY.md.</p></div></div>`;
+    <p class="mut peq" style="margin:0">Para ligar: crie o token em <a href="https://console.apify.com/account/integrations" target="_blank" rel="noopener">Apify → Integrations</a> e defina <code>APIFY_TOKEN</code> como segredo no GitHub e variável na Vercel. O actor pode ser trocado com <code>APIFY_ACTOR_ID</code> (padrão: jmlp/meta-ad-library-scraper). Passo a passo em docs/IA-E-APIFY.md.</p>
+    <p class="peq" style="margin:0">Schema do actor não confirmado: o input exato do actor jmlp ainda não foi validado na Store da Apify — se a busca devolver poucos campos, ajuste o input com <code>APIFY_ACTOR_INPUT</code> (ver docs/IA-E-APIFY.md, secção 4.3).</p></div></div>`;
 }
 
 export function TelaConfig() {

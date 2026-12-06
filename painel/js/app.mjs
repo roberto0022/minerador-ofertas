@@ -186,7 +186,7 @@ function SeletorPais() {
   const com = new Map(l.paises.map((p) => [p.pais, p]));
   return html`<select class="pais" value=${l.pais} title="País dos dados: cada país tem os seus" aria-label="País dos dados"
     onChange=${(e) => { localStorage.paisAtual = e.target.value; definir({ pais: e.target.value }); }}>
-    ${com.size ? html`<optgroup label="Com dados">${[...com.values()].map((p) => html`<option value=${p.pais}>${p.pais} · ${nomePais(p.pais)} (${fmt(p.paginas)})</option>`)}</optgroup>` : null}
+    ${com.size ? html`<optgroup label="Com dados">${[...com.values()].map((p) => html`<option value=${p.pais} title=${`${fmt(p.paginas)} páginas com anúncios ativos`}>${p.pais} · ${nomePais(p.pais)} (${fmt(p.lowTicket ?? p.paginas)} low ticket)</option>`)}</optgroup>` : null}
     <optgroup label="Ainda sem dados (o robô busca quando você escolher)">${PAISES.filter(([c]) => !com.has(c)).map(([c, n]) => html`<option value=${c}>${c} · ${n}</option>`)}</optgroup>
   </select>`;
 }
