@@ -73,31 +73,77 @@ saltados. Definir em Production na Vercel e como segredo no GitHub, como
 as chaves. Ver o estado atual em Configurações → IA (o painel mostra os 7
 provedores, ligado/desligado, e a ordem).
 
-## 4. Apify
+## 4. Apify — schema confirmado na Store (2026-12-06)
 
 1. Crie o token (tabela acima) e ponha `APIFY_TOKEN` na Vercel (Production)
    e nos segredos do GitHub.
 2. O actor padrão é `jmlp/meta-ad-library-scraper`. Para usar outro actor,
    defina `APIFY_ACTOR_ID` (mesmos dois sítios).
-3. **Schema não confirmado:** a página oficial do actor e a API da Apify não
-   foram abertas com sucesso durante o desenvolvimento, por isso o input
-   construído por palavra/país (`src/apify.js`, `construirInputApify`) é uma
-   hipótese e a normalização aceita variantes de nomes de campos. Antes de
-   confiar numa rodada, confira o schema de input/output em
-   https://apify.com/jmlp/meta-ad-library-scraper. Se for diferente, ponha
-   o input exato em `APIFY_ACTOR_INPUT` (JSON) — ele substitui o input
-   construído. Não se deve atribuir a este actor o schema de outro actor
-   (ex.: `automatic/facebook-ads-library-scraper`).
-4. Na tela "Minerar agora", escolha a fonte **Apify**. Se não houver token,
-   o painel avisa e não deixa pedir a busca. O estado aparece também em
-   Configurações → Apify (nunca mostra o token). Enquanto o estado da Apify
-   ainda está a carregar, o botão "Pedir busca ao robô" fica desativado
-   ("A verificar a Apify…") para não deixar pedir a busca antes de saber se
-   há token. O aviso de schema não confirmado aparece também na tela
-   "Minerar agora" e em Configurações → Apify.
-5. A tarefa `apify` não usa navegador (Playwright): corre o actor, grava os
+3. **Schema confirmado:** input e output do actor foram confirmados na
+   página oficial da Store, https://apify.com/jmlp/meta-ad-library-scraper,
+   em 2026-12-06 (antes era uma hipótese — ver secção 9). O minerador usa
+   estes campos exatos (`src/apify.js`, `construirInputApify` /
+   `normalizarApifyItem`):
+
+   **Input que o minerador envia por palavra/país:**
+
+   | Campo | Valor que o minerador põe | Notas |
+   |---|---|---|
+   | `keywords` | `[palavra]` (uma palavra por corrida) | O actor também aceita `keyword` para uma só |
+   | `searchType` | `"Any order"` | Ou `"Exact phrase"` para a frase exata |
+   | `country` | `"BR"` (ou o país escolhido) | Padrão do actor: `"ALL"` |
+   | `activeStatus` | `"Active only"` | Só anúncios ativos. `"All ads"` traz todo o histórico (10–100x mais) |
+   | `sortBy` | `"Most recent"` | Ou `"Impressions: high to low"` (padrão do actor) |
+   | `maxAds` | o "Máx. anúncios por palavra" do painel (padrão 150) | `0` = sem limite |
+
+   Outros campos do actor (não enviados por padrão; use `APIFY_ACTOR_INPUT`
+   com o JSON completo para os afinar): `adLibraryUrls`/`adLibraryUrl`
+   (URLs da Ad Library ou de páginas do Facebook, uma por linha),
+   `pageIDs`/`pageID` (ID numérico, nome na Ad Library, @username ou link),
+   `minDate`/`maxDate` (AAAA-MM-DD), `maxAdsPerTarget`,
+   `euTransparency`/`ukTransparency` (off), `aaaInfoCompat` (off — ligado,
+   devolve `aaa_info`, `transparency_by_location`, `start_date_formatted`,
+   `end_date_formatted` e `url`), `proxyConfiguration` (Apify Residential)
+   e `maxConcurrency` (automático). A entrada aceita nomes tolerantes de
+   outros scrapers (`startUrls`, `urls`, `maxItems`, `resultsLimit`,
+   `count`…).
+
+   **Output por anúncio (o que o minerador lê):** `ad_archive_id`,
+   `page_id`, `page_name`, `is_active`, `start_date`, `end_date`,
+   `publisher_platform`, `collation_count` e `snapshot` com `title`,
+   `body`, `caption`, `link_description`, `cta_text`, `cta_type`,
+   `link_url`, `display_format`, `images`, `videos` e `page_like_count`.
+   Estes campos são mapeados para o mesmo formato do coletor Playwright
+   (`src/scraper.js`), por isso as ofertas entram no ranking da mesma
+   forma. **Não existem** `spend` nem `reach_estimate` na saída — só
+   existem para anúncios políticos.
+4. **Custo:** $0,15 por 1.000 anúncios no Free/Starter ($0,14 no Scale+)
+   + ~$0,04 por 1.000 de uso da plataforma — ex.: 1.000 anúncios ≈ $0,19.
+   Corridas sem anúncios não pagam o scraper. Com os US$4,98 de crédito
+   Free que a conta tem, dá para ~26.000 anúncios.
+5. Na tela "Minerar agora", escolha a fonte **Apify** e o "Máx. anúncios
+   por palavra". Se não houver token, o painel avisa e não deixa pedir a
+   busca. O estado aparece também em Configurações → Apify (nunca mostra
+   o token). Enquanto o estado da Apify ainda está a carregar, o botão
+   "Pedir busca ao robô" fica desativado ("A verificar a Apify…") para
+   não deixar pedir a busca antes de saber se há token.
+6. A tarefa `apify` não usa navegador (Playwright): corre o actor, grava os
    anúncios com `salvarAnuncios` + `salvarBusca` e as ofertas aparecem no
    ranking como na mineração direta.
+
+### Plano de teste da Apify (1 corrida pequena)
+
+1. No painel, abra **Minerar agora**, escolha a fonte **Apify**.
+2. Palavra-chave: `atividades para imprimir` (do nicho atividades
+   infantis), país **BR**, "Máx. anúncios por palavra" **5**.
+3. Peça a busca e acompanhe em "Pedidos recentes" até ficar concluída.
+   Custo esperado: menos de US$0,01 (5 anúncios ≈ $0,001).
+4. Depois, confira: em **Ofertas**, as ofertas da palavra aparecem no
+   ranking (com página, anúncios ativos e dias no ar); em **Criativos**,
+   os criativos da busca; se a tarefa ficar com `erro`, o motivo aparece
+   em "Pedidos recentes" — os motivos mais prováveis são token em falta
+   ou input rejeitado pelo actor (nesse caso, ajuste com
+   `APIFY_ACTOR_INPUT`).
 
 ## 5. Robô em loop (pedido pendente para sempre) — causa e correção
 
@@ -275,3 +321,28 @@ Nada foi executado — só leitura de código e `node --check` (parse).
   não espera pelas listas, e `api()` tem timeout de 55 s. Tempo real no
   servidor **não foi medido** — confirmar no painel se o Início abre mais
   depressa.
+
+## 9. Apify — schema confirmado (2026-12-06)
+
+O ponto I3 da secção 8 ficou resolvido: o schema do actor
+`jmlp/meta-ad-library-scraper` foi confirmado na página oficial da Store
+(https://apify.com/jmlp/meta-ad-library-scraper) em 2026-12-06.
+
+- **`src/apify.js`:** `construirInputApify()` usa agora só os campos reais
+  (`keywords`, `searchType`, `country`, `activeStatus`, `sortBy`,
+  `maxAds`); `normalizarApifyItem()` mapeia os campos reais de saída
+  (`ad_archive_id`, `page_id`, `page_name`, `is_active`, `start_date`,
+  `end_date`, `publisher_platform`, `collation_count`,
+  `snapshot.{title, body, caption, link_description, cta_text, link_url,
+  display_format, images, videos, page_like_count}`) para o formato do
+  coletor Playwright. `spend`/`reach_estimate` não existem na saída (só
+  políticos) e `page_profile_uri`/`page_categories` não vêm no snapshot —
+  por isso ficam vazios na normalização.
+- **Painel:** o aviso de "schema não confirmado" saiu da tela "Minerar
+  agora" e de Configurações → Apify; a tela "Minerar agora" ganhou o
+  campo "Máx. anúncios por palavra" (padrão 150), que já chegava ao robô
+  (`--max` → tarefa `apify`) e agora permite o teste pequeno de 5
+  anúncios. A secção 4 tem a tabela completa e o plano de teste.
+- **Por testar:** a corrida de teste da secção 4 (Apify, "atividades para
+  imprimir", BR, 5 anúncios, < US$0,01) — o actor não foi corrido aqui e
+  nenhum crédito Apify foi gasto.
