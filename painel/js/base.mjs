@@ -87,24 +87,44 @@ export function useDados(url, deps = []) {
 
 // ---------- avisos ----------
 let tToast;
-export function aviso(msg) { definir({ toast: msg }); clearTimeout(tToast); tToast = setTimeout(() => definir({ toast: null }), 2800); }
+// Duração opcional: erros ficam 6 s (o padrão continua 2800 ms).
+export function aviso(msg, duracaoMs = 2800) { definir({ toast: msg }); clearTimeout(tToast); tToast = setTimeout(() => definir({ toast: null }), duracaoMs); }
 export function copiar(txt) { navigator.clipboard.writeText(txt).then(() => aviso('Copiado')); }
 
 // ---------- tarefas do robô ----------
 export async function rodarTarefa(corpo) {
   try {
     const r = await post('/api/tarefa', corpo);
-    if (!r.iniciado) return aviso('Já existe uma coleta em andamento. Aguarde terminar.');
-    aviso(r.aviso || 'Pedido enviado ao robô');
+    // Duplicata (iniciado:false + aviso do servidor) não é "coleta em andamento": mostra o aviso real.
+    if (!r.iniciado) return aviso(r.aviso || 'Já existe uma coleta em andamento. Aguarde terminar.', 6000);
+    // Sem acionamento imediato o pedido espera a fila de 5 min: o aviso fica mais tempo visível.
+    aviso(r.aviso || 'Pedido enviado ao robô', r.imediato === false ? 6000 : 2800);
     acompanhar();
-  } catch (e) { aviso('Erro: ' + e.message); }
+  } catch (e) { aviso('Erro: ' + e.message, 6000); }
 }
 let pollId = null;
+let falhasAcompanhar = 0;
+let avisoFilaParada = false;
 export async function acompanhar() {
-  let t; try { t = await api('/api/tarefa'); } catch { return; }
+  let t;
+  try { t = await api('/api/tarefa'); falhasAcompanhar = 0; }
+  catch {
+    if (++falhasAcompanhar === 3) aviso('Não consegui acompanhar o robô — recarregue a página', 6000);
+    return;
+  }
   definir({ tarefa: t });
+  // Pedido pendente há mais de 30 min sem começar = a fila automática não está correndo:
+  // avisa uma vez (por sessão) em vez de deixar o painel em "aguardando" para sempre.
+  if (t.rodando && t.status === 'pendente' && t.criado && Date.now() - t.criado > 30 * 60 * 1000 && !avisoFilaParada) {
+    avisoFilaParada = true;
+    aviso('O pedido está na fila há mais de 30 minutos sem começar. O workflow automático "fila" (a cada 5 min) pode estar desativado no GitHub Actions, ou o acionamento imediato não está configurado (GITHUB_TOKEN/GITHUB_REPO na Vercel). Confira a aba Actions do repositório.', 6000);
+  }
   if (t.rodando && !pollId) pollId = setInterval(acompanhar, 4000);
-  if (!t.rodando && pollId) { clearInterval(pollId); pollId = null; aviso('Coleta concluída'); }
+  if (!t.rodando && pollId) {
+    clearInterval(pollId); pollId = null; avisoFilaParada = false;
+    // Fim com erro não é "concluída": mostra o erro para não parecer que deu certo.
+    aviso(t.status === 'erro' ? 'A coleta terminou com erro — veja o motivo em Pedidos recentes.' : 'Coleta concluída', t.status === 'erro' ? 6000 : 2800);
+  }
 }
 
 // ---------- formatação ----------

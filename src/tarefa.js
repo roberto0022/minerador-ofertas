@@ -22,6 +22,7 @@ import { enriquecerTudo, classificarAnunciantes } from './enriquecer.js';
 import { validarDominio } from './validacao.js';
 import { rankingPaginas } from './score.js';
 import { gerar, provedores, promptAnaliseCriativo, validarAnalise } from './ia.js';
+import { minerarApify } from './apify.js';
 import { transcreverAnuncio, lerTranscricao } from './transcricao.js';
 import { idiomaDoPais } from './classificador.js';
 
@@ -299,8 +300,14 @@ async function pegarTarefa() {
 }
 
 async function processarFila(ctx, o) {
-  // Pedidos presos em "rodando" por mais de 2 h (robô caiu) voltam para a fila.
+  // Pedidos presos em "rodando" por mais de 2 h (robô caiu) voltam para a fila, até 3 tentativas.
+  // Na 3ª queda ficam com erro FINAL: antes, com tentativas >= 3, nenhuma regra os tirava de
+  // "rodando" e o painel mostrava "rodando" para sempre (o loop relatado: o pedido nunca
+  // chegava a concluído nem a erro). O contador `tentativas` só aumenta quando o robô pega
+  // o pedido (pegarTarefa), por isso 3 tentativas = 3 execuções que caíram — não é um loop.
   await run("UPDATE tarefas SET status = 'pendente' WHERE status = 'rodando' AND inicio < ? AND tentativas < 3", [agora() - 7200]);
+  await run("UPDATE tarefas SET status = 'erro', fim = ?, erro = 'O robô não concluiu este pedido após 3 tentativas (ficou preso em execução). Peça a busca de novo.' WHERE status = 'rodando' AND inicio < ? AND tentativas >= 3",
+    [agora(), agora() - 7200]);
   const esperar = Number(o.esperar || 0) * 60000; // modo prontidão (workflow "fila"): segue vivo esperando pedidos
   const batimento = (v) => run("INSERT INTO ajustes (chave, valor) VALUES ('fila_viva', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", [String(v)]).catch(() => {});
   let ocioso = Date.now();
@@ -404,7 +411,9 @@ async function sites(ctx, o) { await enriquecerDominios(ctx, o, { limite: Number
 // Lote diário de IA: o criativo campeão das melhores ofertas low ticket do país é transcrito e analisado uma vez por dia.
 async function loteIA(_, o = {}) {
   const p = provedores();
-  if (!p.gemini && !p.groq) { log('  IA: sem chave (GEMINI_API_KEY ou GROQ_API_KEY); a interface mostra os prompts para copiar'); return; }
+  const ativos = Object.entries(p).filter(([, v]) => v).map(([k]) => k);
+  if (!ativos.length) { log('  IA: sem chave (ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY, GEMINI_API_KEY ou GROQ_API_KEY); a interface mostra os prompts para copiar'); return; }
+  log(`  IA: provedores com chave: ${ativos.join(', ')}`);
   const pais = o.pais || 'BR';
   const chaveDia = 'ia_lote_' + pais;
   const hojeStr = new Date().toISOString().slice(0, 10);
@@ -436,8 +445,8 @@ async function renovar(ctx, o) {
 
 async function validar(_, o) { const d = o.url || o._[1]; if (!d) throw new Error('Informe --url'); const v = await validarDominio(d); log(JSON.stringify(v, null, 1).slice(0, 3000)); }
 
-const TAREFAS = { minerar, gateway, analisar, atualizar, rotina, manutencao, enriquecer, sites, vetores, validar, renovar, ia: loteIA, fila: processarFila };
-const SEM_NAVEGADOR = new Set(['manutencao', 'enriquecer', 'vetores', 'validar', 'ia']);
+const TAREFAS = { minerar, gateway, analisar, atualizar, rotina, manutencao, enriquecer, sites, vetores, validar, renovar, ia: loteIA, fila: processarFila, apify: minerarApify };
+const SEM_NAVEGADOR = new Set(['manutencao', 'enriquecer', 'vetores', 'validar', 'ia', 'apify']);
 const ORIGEM = process.env.GITHUB_ACTIONS ? 'actions' : 'local';
 
 const o = lerArgs(process.argv.slice(2));
