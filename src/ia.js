@@ -1,6 +1,9 @@
 // Camada de IA. Provedores selecionáveis por IA_PROVEDOR (lista separada por vírgula, ex.:
-// "claude,chatgpt,grok,gemini,groq"); sem IA_PROVEDOR vale a ordem padrão abaixo e o
-// `gerar()` tenta cada provedor com chave, na ordem configurada, até um responder.
+// "claude,chatgpt,grok,gemini,groq,deepseek,openrouter"); sem IA_PROVEDOR vale a ordem
+// padrão abaixo e o `gerar()` tenta cada provedor com chave, na ordem configurada, até um responder.
+// Grátis (chave grátis, sem cartão): Gemini, Groq e OpenRouter (modelos :free). DeepSeek é
+// muito barato e contas novas podem trazer um crédito inicial (não garantido — ver
+// docs/IA-E-APIFY.md). Claude e ChatGPT são pagos e não têm API sem chave.
 // Sem chave ou com a cota esgotada, devolve o prompt pronto para copiar (a interface ainda
 // pode tentar o modelo no navegador). Nada funciona sem a chave do provedor escolhido.
 // Cache obrigatório: cada resultado fica salvo em ia_cache e nunca é gerado duas vezes.
@@ -15,7 +18,7 @@ const hoje = () => new Date().toISOString().slice(0, 10);
 
 // Ordem padrão do fallback. IA_PROVEDOR reordena (e pode restringir) a lista; nomes
 // desconhecidos são ignorados e os provedores fora da lista entram depois, na ordem padrão.
-const ORDEM_PADRAO = ['claude', 'chatgpt', 'grok', 'gemini', 'groq'];
+const ORDEM_PADRAO = ['claude', 'chatgpt', 'grok', 'gemini', 'groq', 'deepseek', 'openrouter'];
 export function ordemProvedores() {
   const pedido = String(process.env.IA_PROVEDOR || '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => ORDEM_PADRAO.includes(s));
   return [...new Set([...pedido, ...ORDEM_PADRAO])];
@@ -27,6 +30,8 @@ export const provedores = () => ({
   grok: !!process.env.XAI_API_KEY,
   gemini: !!process.env.GEMINI_API_KEY,
   groq: !!process.env.GROQ_API_KEY,
+  deepseek: !!process.env.DEEPSEEK_API_KEY,
+  openrouter: !!process.env.OPENROUTER_API_KEY,
 });
 export const chaveCache = (tarefa, entrada) => tarefa + ':' + crypto.createHash('sha1').update(typeof entrada === 'string' ? entrada : JSON.stringify(entrada)).digest('hex').slice(0, 24);
 
@@ -84,6 +89,33 @@ async function grok(prompt, json) {
     modelo: process.env.XAI_MODELO || 'grok-4', prompt, json, nome: 'Grok' });
 }
 
+// DeepSeek (OpenAI-compatible; muito barato — ver docs/IA-E-APIFY.md sobre o crédito inicial).
+async function deepseek(prompt, json) {
+  return openAICompativel({ url: 'https://api.deepseek.com/v1/chat/completions', key: process.env.DEEPSEEK_API_KEY,
+    modelo: process.env.DEEPSEEK_MODELO || 'deepseek-chat', prompt, json, nome: 'DeepSeek' });
+}
+
+
+// OpenRouter, só modelos grátis. NÃO usa `response_format: json_object`: o router
+// `openrouter/free` escolhe entre modelos :free que rodam com frequência, e nem todos
+// aceitam esse campo — sem ele, o JSON vem no texto e `lerJSON()` extrai-o na mesma.
+// Modelo padrão `openrouter/free` (router sobre os modelos grátis atuais); troque por um
+// modelo `:free` específico com OPENROUTER_MODELO (lista em openrouter.ai/models?free=true).
+// Limite do plano grátis: 50 pedidos/dia (20/min) sem comprar créditos.
+async function openrouter(prompt, json) {
+  const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` },
+    signal: AbortSignal.timeout(50000),
+    body: JSON.stringify({ model: process.env.OPENROUTER_MODELO || 'openrouter/free', temperature: 0.8, messages: [{ role: 'user', content: prompt }] }),
+  });
+
+  if (!r.ok) throw new Error(`OpenRouter HTTP ${r.status}${r.status === 429 ? ' (limite grátis do dia esgotado: 50 pedidos/dia)' : ''}`);
+
+  const d = await r.json();
+
+  return d.choices?.[0]?.message?.content || '';
+}
+
 async function gemini(prompt, json) {
   const k = process.env.GEMINI_API_KEY;
   let ultimo;
@@ -121,7 +153,7 @@ export async function gerar({ tarefa, entrada, prompt, json = true, validar = ()
   const cache = await lerCache(chave);
   if (cache) return cache;
   const p = provedores(), erros = [];
-  const FUNCOES = { claude, chatgpt, grok, gemini, groq };
+  const FUNCOES = { claude, chatgpt, grok, gemini, groq, deepseek, openrouter };
   for (const nome of ordemProvedores()) {
     const fn = FUNCOES[nome];
     if (!p[nome]) continue;
@@ -140,8 +172,13 @@ export async function gerar({ tarefa, entrada, prompt, json = true, validar = ()
 // ---------- Chat IA do painel ----------
 // Nomes e variáveis de ambiente por provedor (só o NOME da variável vai para a
 // mensagem de erro — o valor da chave nunca sai daqui, nem para logs).
-export const NOME_PROVEDOR = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok', gemini: 'Gemini', groq: 'Groq' };
-export const CHAVE_PROVEDOR = { claude: 'ANTHROPIC_API_KEY', chatgpt: 'OPENAI_API_KEY', grok: 'XAI_API_KEY', gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY' };
+export const NOME_PROVEDOR = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok', gemini: 'Gemini', groq: 'Groq', deepseek: 'DeepSeek', openrouter: 'OpenRouter' };
+
+// Custo: 'Grátis' = chave grátis sem cartão (Gemini, Groq, OpenRouter :free);
+// 'Barata' = DeepSeek (API muito barata; crédito inicial de conta nova não é garantido);
+// 'Pago' = Claude, ChatGPT e Grok (API paga, sem versão grátis).
+export const CUSTO_PROVEDOR = { claude: 'Pago', chatgpt: 'Pago', grok: 'Pago', gemini: 'Grátis', groq: 'Grátis', deepseek: 'Barata', openrouter: 'Grátis' };
+export const CHAVE_PROVEDOR = { claude: 'ANTHROPIC_API_KEY', chatgpt: 'OPENAI_API_KEY', grok: 'XAI_API_KEY', gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', deepseek: 'DEEPSEEK_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
 
 // Conversa livre com um provedor. `mensagens` é [{ papel: 'usuario'|'ia', texto }]
 // (a última é a pergunta atual); só as últimas 10 trocas entram no prompt e cada
@@ -150,7 +187,7 @@ export const CHAVE_PROVEDOR = { claude: 'ANTHROPIC_API_KEY', chatgpt: 'OPENAI_AP
 // do provedor escolhido, lança um erro claro em pt-BR (nunca devolve a chave).
 export async function chat({ provedor, mensagens }) {
   const p = provedores();
-  const FUNCOES = { claude, chatgpt, grok, gemini, groq };
+  const FUNCOES = { claude, chatgpt, grok, gemini, groq, deepseek, openrouter };
   let nome = String(provedor || '').trim().toLowerCase();
   if (!ORDEM_PADRAO.includes(nome)) nome = ordemProvedores().find((n) => p[n]) || '';
   if (!nome) throw new Error('Nenhuma IA configurada: põe a chave de um provedor (ex.: ANTHROPIC_API_KEY para o Claude) nas variáveis da Vercel (Production) e nos segredos do GitHub. Passo a passo em docs/IA-E-APIFY.md.');

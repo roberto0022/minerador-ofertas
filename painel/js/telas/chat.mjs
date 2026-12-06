@@ -1,4 +1,6 @@
-// Chat IA: conversa direta com Claude, ChatGPT, Grok, Gemini ou Groq dentro do painel.
+// Chat IA: conversa direta com Claude, ChatGPT, Grok, Gemini, Groq, DeepSeek ou OpenRouter dentro do painel.
+// Grátis (chave grátis, sem cartão): Gemini, Groq e OpenRouter. DeepSeek é muito barato.
+// Claude e ChatGPT não têm API grátis: sem chave paga, só no chat web (secção "Sem chave de API").
 // A conversa fica só nesta sessão (nada é gravado na base nem cacheado no servidor).
 // Sem a chave do provedor escolhido, o servidor devolve um erro claro em pt-BR.
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -11,6 +13,19 @@ const PROVEDORES = [
   ['grok', 'Grok (xAI)'],
   ['gemini', 'Gemini (Google)'],
   ['groq', 'Groq'],
+  ['deepseek', 'DeepSeek'],
+  ['openrouter', 'OpenRouter (modelos grátis)'],
+];
+
+// Custo de cada provedor (o servidor só devolve ligado/desligado; o custo é fixo).
+const CUSTO = { claude: 'Pago', chatgpt: 'Pago', grok: 'Pago', gemini: 'Grátis', groq: 'Grátis', deepseek: 'Barata', openrouter: 'Grátis' };
+
+// Chats web grátis: conversar é grátis, mas não ligam ao minerador sem chave de API.
+const CHATS_WEB = [
+  ['ChatGPT', 'https://chatgpt.com', 'grátis para conversar'],
+  ['Claude', 'https://claude.ai', 'grátis para conversar'],
+  ['Gemini', 'https://gemini.google.com', 'grátis para conversar'],
+  ['DeepSeek', 'https://chat.deepseek.com', 'grátis para conversar'],
 ];
 const NOME = Object.fromEntries(PROVEDORES);
 const SUGESTOES = [
@@ -48,7 +63,7 @@ export function TelaChat() {
       <div class="painel-box"><div class="pb-cab"><h2>Conversa</h2><span class="mut peq">${msgs.length ? `${msgs.length} ${msgs.length === 1 ? 'mensagem' : 'mensagens'} · só nesta sessão` : 'só nesta sessão'}</span></div>
         <div class="pb-corpo col-gap">
           <label class="campo">Provedor<select value=${provedor} onChange=${(e) => setProvedor(e.target.value)} disabled=${pensando}>
-            ${PROVEDORES.map(([id, nome]) => html`<option value=${id}>${nome}${id !== 'auto' ? (p[id] ? ' · ligado' : ' · sem chave') : ''}</option>`)}</select></label>
+            ${PROVEDORES.map(([id, nome]) => html`<option value=${id}>${nome}${id !== 'auto' ? ` · ${CUSTO[id]}${p[id] ? ' · ligado' : ' · sem chave'}` : ''}</option>`)}</select></label>
           <div class="chat-lista" aria-live="polite">
             ${!msgs.length ? html`<p class="mut peq" style="margin:0">Nenhuma mensagem ainda. Comece por uma sugestão abaixo ou escreva a sua pergunta.</p>
               <div class="chips">${SUGESTOES.map((s) => html`<button type="button" class="chip" onClick=${() => enviar(s)}>${s}</button>`)}</div>` : null}
@@ -68,10 +83,14 @@ export function TelaChat() {
           <p class="mut peq" style="margin:0">Cada resposta gasta a cota do provedor escolhido. Não envie dados pessoais — no nível grátis do Gemini o Google pode usar os textos para melhorar os modelos.</p>
         </div></div>
       <div class="painel-box"><div class="pb-cab"><h2>Provedores</h2></div><div class="pb-corpo col-gap">
-        <div class="peq">IA no servidor: ${PROVEDORES.slice(1).map(([id, nome]) => `${nome.split(' (')[0]} ${p[id] ? 'ligado' : 'desligado'}`).join(' · ')}.</div>
+        <div class="peq">IA no servidor: ${PROVEDORES.slice(1).map(([id, nome]) => `${nome.split(' (')[0]} (${CUSTO[id].toLowerCase()}) ${p[id] ? 'ligado' : 'desligado'}`).join(' · ')}.</div>
         ${!algumLigado ? html`<div class="aviso-erro" role="alert">Nenhuma IA ligada ainda. O chat só responde depois de configurar a chave de pelo menos um provedor.</div>` : null}
-        <p class="peq" style="margin:0">Para ligar: crie a chave no site do provedor e defina-a como variável <b>Production</b> na Vercel e como segredo no GitHub (depois faça novo deploy na Vercel). Chaves: Claude <code>ANTHROPIC_API_KEY</code>, ChatGPT <code>OPENAI_API_KEY</code>, Grok <code>XAI_API_KEY</code>, Gemini <code>GEMINI_API_KEY</code>, Groq <code>GROQ_API_KEY</code>. Passo a passo em docs/IA-E-APIFY.md e o estado de cada um em <a href="/config">Configurações → IA</a>.</p>
-        <p class="mut peq" style="margin:0">Com “Automático”, o painel usa o primeiro provedor com chave, na ordem de <code>IA_PROVEDOR</code> (padrão: Claude → ChatGPT → Grok → Gemini → Groq). Cada resposta mostra qual provedor respondeu.</p>
+        <p class="peq" style="margin:0">Para ligar: crie a chave no site do provedor e defina-a como variável <b>Production</b> na Vercel e como segredo no GitHub (depois faça novo deploy na Vercel). Chaves: Claude <code>ANTHROPIC_API_KEY</code>, ChatGPT <code>OPENAI_API_KEY</code>, Grok <code>XAI_API_KEY</code>, Gemini <code>GEMINI_API_KEY</code>, Groq <code>GROQ_API_KEY</code>, DeepSeek <code>DEEPSEEK_API_KEY</code>, OpenRouter <code>OPENROUTER_API_KEY</code>. Grátis, sem cartão: Gemini, Groq e OpenRouter. Passo a passo em docs/IA-E-APIFY.md e o estado de cada um em <a href="/config">Configurações → IA</a>.</p>
+        <p class="mut peq" style="margin:0">Com “Automático”, o painel usa o primeiro provedor com chave, na ordem de <code>IA_PROVEDOR</code> (padrão: Claude → ChatGPT → Grok → Gemini → Groq → DeepSeek → OpenRouter). Cada resposta mostra qual provedor respondeu.</p>
+
+        <div><h3 class="peq" style="margin:0 0 6px">Sem chave de API</h3>
+        <p class="mut peq" style="margin:0">Sem chave, o chat do minerador não responde — mas pode conversar grátis no chat web de cada IA (abre noutra aba). O chat web não liga ao minerador: para a IA analisar ofertas aqui dentro, é preciso a chave de API do provedor.</p>
+        <p class="peq" style="margin:6px 0 0">${CHATS_WEB.map(([nome, url, nota]) => html`<a href=${url} target="_blank" rel="noopener">${nome}</a> <span class="mut">(${nota})</span>`).reduce((acc, el, i) => i ? html`${acc} · ${el}` : el, '')}</p></div>
       </div></div>
     </div>`;
 }

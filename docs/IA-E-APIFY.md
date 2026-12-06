@@ -12,16 +12,18 @@
 
 ## 1. Onde criar cada chave
 
-| Chave | Para quê | Onde criar |
-|---|---|---|
-| `GEMINI_API_KEY` | IA (grátis, sem cartão) | https://aistudio.google.com/apikey → "Create API key" |
-| `GROQ_API_KEY` | IA reserva + transcrição de vídeo (grátis) | https://console.groq.com/keys → "Create API Key" |
-| `ANTHROPIC_API_KEY` | Claude (IA) | https://console.anthropic.com/settings/keys → "Create Key" |
-| `OPENAI_API_KEY` | ChatGPT (IA) | https://platform.openai.com/api-keys → "Create new secret key" |
-| `XAI_API_KEY` | Grok (IA) | https://console.x.ai/ → "API Keys" |
-| `APIFY_TOKEN` | Mineração via Apify | https://console.apify.com/account/integrations → copiar o API token |
-| `GITHUB_TOKEN` | Acionar o robô na hora a partir do painel | https://github.com/settings/personal-access-tokens/new — nome `minerador-painel`, acesso só ao repositório `minerador-ofertas`, permissão Actions: "Read and write" (ver o passo 0 do `configurar-chaves.ps1`) |
-| `GOOGLE_API_KEY` | Tráfego real e velocidade dos sites (CrUX + PageSpeed) | Google Cloud Console → ativar "Chrome UX Report API" e "PageSpeed Insights API" → Credenciais → "Criar credenciais → Chave de API" |
+| Chave | Para quê | Custo | Onde criar |
+|---|---|---|---|
+| `GEMINI_API_KEY` | IA (principal) | **Grátis, sem cartão** | https://aistudio.google.com/apikey → "Create API key" |
+| `GROQ_API_KEY` | IA reserva + transcrição de vídeo | **Grátis, sem cartão** | https://console.groq.com/keys → "Create API Key" |
+| `OPENROUTER_API_KEY` | IA (modelos grátis de vários criadores) | **Grátis, sem cartão** (50 pedidos/dia) | https://openrouter.ai/keys → "Create API Key" |
+| `DEEPSEEK_API_KEY` | IA (muito barata) | **Barata** — crédito inicial de conta nova não é garantido (ver secção 7) | https://platform.deepseek.com/api_keys → "Create new API key" |
+| `ANTHROPIC_API_KEY` | Claude (IA) | Pago | https://console.anthropic.com/settings/keys → "Create Key" |
+| `OPENAI_API_KEY` | ChatGPT (IA) | Pago | https://platform.openai.com/api-keys → "Create new secret key" |
+| `XAI_API_KEY` | Grok (IA) | Pago | https://console.x.ai/ → "API Keys" |
+| `APIFY_TOKEN` | Mineração via Apify | Créditos grátis incluídos | https://console.apify.com/account/integrations → copiar o API token |
+| `GITHUB_TOKEN` | Acionar o robô na hora a partir do painel | Sem custo | https://github.com/settings/personal-access-tokens/new — nome `minerador-painel`, acesso só ao repositório `minerador-ofertas`, permissão Actions: "Read and write" (ver o passo 0 do `configurar-chaves.ps1`) |
+| `GOOGLE_API_KEY` | Tráfego real e velocidade dos sites (CrUX + PageSpeed) | Grátis | Google Cloud Console → ativar "Chrome UX Report API" e "PageSpeed Insights API" → Credenciais → "Criar credenciais → Chave de API" |
 
 Modelos padrão (mudam-se por variável, sem mexer no código):
 
@@ -32,6 +34,8 @@ Modelos padrão (mudam-se por variável, sem mexer no código):
 | Grok | `XAI_MODELO` | `grok-4` |
 | Gemini | `GEMINI_MODELO` | `gemini-2.5-flash,gemini-2.0-flash` |
 | Groq | `GROQ_MODELO` | `llama-3.3-70b-versatile,llama-3.1-8b-instant` |
+| DeepSeek | `DEEPSEEK_MODELO` | `deepseek-chat` |
+| OpenRouter | `OPENROUTER_MODELO` | `openrouter/free` (router sobre os modelos grátis atuais; ou um modelo `:free` específico, ex. `google/gemma-4-31b-it:free` — a lista roda, confira em https://openrouter.ai/models?free=true) |
 
 ## 2. Onde pôr as chaves
 
@@ -62,11 +66,11 @@ Também grava `GITHUB_REPO` com o valor certo: `roberto0022/minerador-ofertas`
 ## 3. Ordem dos provedores de IA (`IA_PROVEDOR`)
 
 `IA_PROVEDOR` é uma lista separada por vírgulas com a ordem do fallback
-(ex.: `claude,chatgpt,grok,gemini,groq`). Sem ela, vale a ordem padrão
-`claude → chatgpt → grok → gemini → groq`. O `gerar()` tenta cada provedor
+(ex.: `gemini,groq,openrouter,deepseek,claude,chatgpt,grok` — grátis primeiro). Sem ela, vale a ordem padrão
+`claude → chatgpt → grok → gemini → groq → deepseek → openrouter`. O `gerar()` tenta cada provedor
 **com chave** nessa ordem, até um responder; provedores sem chave são
 saltados. Definir em Production na Vercel e como segredo no GitHub, como
-as chaves. Ver o estado atual em Configurações → IA (o painel mostra os 5
+as chaves. Ver o estado atual em Configurações → IA (o painel mostra os 7
 provedores, ligado/desligado, e a ordem).
 
 ## 4. Apify
@@ -145,12 +149,14 @@ com recuo (30 s, 90 s) e cada palavra grava com `salvarAnuncios`/`salvarBusca`
 — não há loop sem gravar. Não se mexeu no coletor, que já funcionou na
 rodada manual.
 
-## 6. Chat IA (conversar com Claude, ChatGPT, Grok, Gemini ou Groq no painel)
+## 6. Chat IA (conversar com Claude, ChatGPT, Grok, Gemini, Groq, DeepSeek ou OpenRouter no painel)
 
 1. No menu do painel, abra **Chat IA** (ao lado de Estúdio). Escolha o
    provedor no seletor — ou deixe **Automático**, que usa o primeiro
    provedor com chave, na ordem de `IA_PROVEDOR` (padrão: Claude → ChatGPT
-   → Grok → Gemini → Groq). Cada resposta mostra qual provedor respondeu.
+   → Grok → Gemini → Groq → DeepSeek → OpenRouter). Cada resposta mostra qual provedor respondeu.
+O seletor mostra o custo de cada um: **Grátis** (Gemini, Groq, OpenRouter),
+**Barata** (DeepSeek) e **Pago** (Claude, ChatGPT, Grok).
 2. Escreva a pergunta e envie (Enter envia, Shift+Enter quebra a linha).
    Pergunte sobre ofertas, criativos, nichos, preços e funis — por exemplo:
    "Analise esta oferta para mim", "Escreva 5 hooks novos para um kit de
@@ -174,3 +180,37 @@ rodada manual.
    dele existe mas a chamada falha (o erro do provedor é devolvido como
    está). Cada resposta conta no `uso_diario` (`ia_<provedor>`), como as
    outras chamadas de IA. A chave nunca volta na resposta nem vai para logs.
+
+## 7. IAs grátis e sem chave de API — o que é grátis de verdade
+
+> **A verdade curta:** Claude e ChatGPT **não têm API grátis**. A API deles
+> exige chave + créditos pagos. Sem chave paga, eles só funcionam no **chat
+> web** (conversar no site), não dentro do minerador. O minerador só usa IA
+> com chave de API — mas há 3 provedores com chave **grátis, sem cartão**.
+
+| Provedor | Precisa de chave de API? | Grátis? | Onde criar a chave | Limites do grátis |
+|---|---|---|---|---|
+| Gemini | Sim | **Grátis, sem cartão** | https://aistudio.google.com/apikey | Tier gratuito generoso (cota por dia/minuto; o erro 429 diz "cota grátis do dia esgotada") |
+| Groq | Sim | **Grátis, sem cartão** | https://console.groq.com/keys | Tier gratuito com limites por minuto/dia |
+| OpenRouter | Sim | **Grátis, sem cartão** | https://openrouter.ai/keys | Modelos `:free`: 20 pedidos/min, **50 pedidos/dia** (1.000/dia depois de comprar US$ 10 em créditos). A lista de modelos grátis roda — o padrão `openrouter/free` escolhe sozinho entre os grátis atuais; para fixar um, ponha o ID `:free` em `OPENROUTER_MODELO` (lista em https://openrouter.ai/models?free=true) |
+| DeepSeek | Sim | **Barata, não grátis garantido** | https://platform.deepseek.com/api_keys | Sites terceiros falam de um crédito inicial para contas novas, mas a página oficial da DeepSeek **não publica** nenhum crédito grátis — a API pode pedir recarga antes de funcionar. Depois disso é das APIs mais baratas que há. O chat web em https://chat.deepseek.com é grátis |
+| Claude | Sim | **Não — pago** | https://console.anthropic.com/settings/keys | Sem versão grátis da API. Chat web grátis em https://claude.ai |
+| ChatGPT | Sim | **Não — pago** | https://platform.openai.com/api-keys | Sem versão grátis da API. Chat web grátis em https://chatgpt.com |
+
+### Sem chave de API: os chats web grátis
+
+O painel (Chat IA e Configurações → IA) tem uma secção **"Sem chave de API"**
+com os chats web grátis: ChatGPT, Claude, Gemini e DeepSeek. Conversar lá é
+grátis e não precisa de chave — mas o chat web **não liga ao minerador**: a IA
+de lá não vê as ofertas, não analisa criativos no painel e não escreve no
+robô. Para a IA trabalhar **dentro** do minerador, crie a chave grátis de
+Gemini, Groq ou OpenRouter (tabela da secção 1) e ponha-a na Vercel
+(Production) + GitHub Secrets (secção 2), depois faça novo deploy.
+
+### Começar grátis (recomendado)
+
+1. Crie a chave do **Gemini** em https://aistudio.google.com/apikey (sem cartão).
+2. Ponha `GEMINI_API_KEY` na Vercel (Production) e nos segredos do GitHub.
+3. Se quiser uma segunda IA grátis, repita com **Groq** ou **OpenRouter**.
+4. Opcional: ponha `IA_PROVEDOR=gemini,groq,openrouter,deepseek` para o
+   fallback tentar as grátis primeiro.

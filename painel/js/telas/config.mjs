@@ -16,15 +16,27 @@ function ListaPalavras({ palavras, onTroca, placeholder }) {
     <input value=${nova} onInput=${(e) => setNova(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} onBlur=${add} placeholder=${placeholder || '+ palavra (Enter)'} /></div>`;
 }
 
-// IA no servidor (5 provedores) + chaves que ficam só neste navegador (Gemini/Groq).
+// IA no servidor (7 provedores) + chaves que ficam só neste navegador (Gemini/Groq).
 // Claude, ChatGPT e Grok só funcionam com a chave no servidor (Vercel + GitHub Secrets);
 // sem a chave do provedor escolhido, nada é gerado por IA. Passo a passo: docs/IA-E-APIFY.md.
+// Grátis, sem cartão: Gemini, Groq e OpenRouter. DeepSeek é muito barato.
+// [id, nome, variável da chave, onde criar a chave, custo]
 const PROVEDORES_IA = [
-  ['claude', 'Claude (Anthropic)', 'ANTHROPIC_API_KEY', 'https://console.anthropic.com/settings/keys'],
-  ['chatgpt', 'ChatGPT (OpenAI)', 'OPENAI_API_KEY', 'https://platform.openai.com/api-keys'],
-  ['grok', 'Grok (xAI)', 'XAI_API_KEY', 'https://console.x.ai/'],
-  ['gemini', 'Gemini (Google AI Studio)', 'GEMINI_API_KEY', 'https://aistudio.google.com/apikey'],
-  ['groq', 'Groq', 'GROQ_API_KEY', 'https://console.groq.com/keys'],
+  ['claude', 'Claude (Anthropic)', 'ANTHROPIC_API_KEY', 'https://console.anthropic.com/settings/keys', 'Pago'],
+  ['chatgpt', 'ChatGPT (OpenAI)', 'OPENAI_API_KEY', 'https://platform.openai.com/api-keys', 'Pago'],
+  ['grok', 'Grok (xAI)', 'XAI_API_KEY', 'https://console.x.ai/', 'Pago'],
+  ['gemini', 'Gemini (Google AI Studio)', 'GEMINI_API_KEY', 'https://aistudio.google.com/apikey', 'Grátis'],
+  ['groq', 'Groq', 'GROQ_API_KEY', 'https://console.groq.com/keys', 'Grátis'],
+  ['deepseek', 'DeepSeek', 'DEEPSEEK_API_KEY', 'https://platform.deepseek.com/api_keys', 'Barata'],
+  ['openrouter', 'OpenRouter (modelos grátis)', 'OPENROUTER_API_KEY', 'https://openrouter.ai/keys', 'Grátis'],
+];
+
+// Chats web grátis: conversar é grátis, mas não ligam ao minerador sem chave de API.
+const CHATS_WEB = [
+  ['ChatGPT', 'https://chatgpt.com'],
+  ['Claude', 'https://claude.ai'],
+  ['Gemini', 'https://gemini.google.com'],
+  ['DeepSeek', 'https://chat.deepseek.com'],
 ];
 function PainelIA() {
   const est = useDados('/api/ia/estado');
@@ -33,10 +45,13 @@ function PainelIA() {
   const ordem = est.dados?.ordem || [];
   const algumLigado = PROVEDORES_IA.some(([id]) => p[id]);
   return html`<div class="painel-box"><div class="pb-cab"><h2>IA</h2></div><div class="pb-corpo col-gap">
-    <div class="peq">IA no servidor: ${PROVEDORES_IA.map(([id, nome]) => `${nome} ${p[id] ? 'ligado' : 'desligado'}`).join(' · ')}.</div>
+    <div class="peq">IA no servidor: ${PROVEDORES_IA.map(([id, nome, , , custo]) => `${nome} (${custo.toLowerCase()}) ${p[id] ? 'ligado' : 'desligado'}`).join(' · ')}.</div>
     ${ordem.length ? html`<div class="peq mut">Ordem do fallback: ${ordem.join(' → ')} (mude com a variável IA_PROVEDOR).</div>` : null}
     ${!algumLigado ? html`<details class="tecnico"><summary>Como ligar a IA no servidor</summary><p class="peq">Defina a chave do provedor que você quer usar nas variáveis da Vercel e nos segredos do GitHub (o passo a passo está em docs/IA-E-APIFY.md). Sem chave, a IA não gera nada.</p></details>` : null}
     <p class="mut peq" style="margin:0">Onde pegar cada chave: ${PROVEDORES_IA.map(([id, nome, , url]) => html`<a href=${url} target="_blank" rel="noopener">${nome}</a>`).reduce((acc, el, i) => i ? html`${acc} · ${el}` : el, '')}. Chaves de Claude, ChatGPT e Grok só valem no servidor.</p>
+    <div><h3 class="peq" style="margin:0 0 6px">Sem chave de API</h3>
+    <p class="mut peq" style="margin:0">Sem chave, a IA do minerador não gera nada — mas pode conversar grátis no chat web de cada IA (abre noutra aba). O chat web não liga ao minerador: Claude e ChatGPT só entram aqui com chave de API paga. Grátis aqui dentro: Gemini, Groq e OpenRouter (chave grátis, sem cartão).</p>
+    <p class="peq" style="margin:6px 0 0">${CHATS_WEB.map(([nome, url]) => html`<a href=${url} target="_blank" rel="noopener">${nome}</a>`).reduce((acc, el, i) => i ? html`${acc} · ${el}` : el, '')}</p></div>
     <p class="mut peq" style="margin:0">Ou salve sua própria chave grátis aqui. Ela fica só neste navegador e é usada quando o servidor não tem IA.
       Pegue em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> ou <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a>, sem cartão.</p>
     <div class="form-grade"><label class="campo">Chave do Gemini<input type="password" value=${g} onInput=${(e) => setG(e.target.value)} autocomplete="off" /></label>
