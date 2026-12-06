@@ -519,3 +519,8 @@ Dados: ${JSON.stringify(dados).slice(0, 6000)}`;
     return json(res, { erro: String(e?.message || e) }, 500);
   }
 }
+
+// Exportação padrão para a Vercel: com framework node, a Vercel deteta
+// src/app.js como entrypoint e exige um default export que seja função.
+// Mantém o named export `handler`, usado por src/server.js e api/index.js.
+export default handler;

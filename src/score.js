@@ -4,6 +4,7 @@ import { all, get, hoje } from './db.js';
 import { GATEWAYS } from './util.js';
 import { uid } from './contexto.js';
 import { precoDosTextos } from './classificador.js';
+import { analisarAvancada } from './analise-avancada.js';
 
 const DIA = 86400;
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -325,8 +326,19 @@ export async function detalhePagina(pageId, pais = 'BR') {
   const analise = analiseRow ? { ...JSON.parse(analiseRow.dados), quando: analiseRow.quando } : null;
   const cks = [...new Set([...anuncios.map((a) => a.checkout), ...(analise?.checkouts || []).map((c) => c.checkout)].filter(Boolean))];
   const checkouts = cks.length ? await all(`SELECT checkout, gateway, url, produto, preco, preco_brl, ok, analisado FROM checkouts WHERE checkout IN (${cks.map(() => '?').join(', ')})`, cks) : [];
+  // Análise avançada Franklim+Scale (não muda o Score v2): usa só os dados já
+  // carregados aqui — anunciantes do nicho, bumps do checkout e domínio.
+  const anunciantesNicho = pagina?.nichos?.length
+    ? ranking.filter((x) => (x.nichos || []).some((n) => pagina.nichos.includes(n))).length : null;
+  const bumpsAvancada = checkouts.flatMap((c) => { try { return JSON.parse(c.bumps || '[]'); } catch { return []; } });
+  const entregavelPdfAvancada = /pdf|e-?book|planilha|atividades para imprimir/i.test(`${pagina?.produto || ''} ${pagina?.titulo || ''} ${analise?.titulo || ''}`) ? true : null;
+  const analiseAvancada = pagina ? analisarAvancada({
+    ...pagina, anunciantesNicho, temBump: bumpsAvancada.length ? true : null,
+    bumps: bumpsAvancada, dominio, entregavelPdf: entregavelPdfAvancada,
+  }) : null;
+
   const nomes = new Map(ranking.map((x) => [x.page_id, x]));
-  return { pagina, anuncios, historico, grupo: grupo.map((g) => ({ ...g, ativos: nomes.get(g.page_id)?.ativos ?? null, score: nomes.get(g.page_id)?.score ?? null })), analise, checkouts };
+  return { pagina, anuncios, historico, grupo: grupo.map((g) => ({ ...g, ativos: nomes.get(g.page_id)?.ativos ?? null, score: nomes.get(g.page_id)?.score ?? null })), analise, checkouts , analiseAvancada };
 }
 
 export async function listaAnalises() {

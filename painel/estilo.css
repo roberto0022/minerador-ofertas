@@ -591,6 +591,62 @@ details.tecnico p, details.tecnico ol { margin-top: 0; color: var(--tinta-2); }
 .ref { display: flex; flex-direction: column; gap: 6px; }
 .ref-rod { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
 
+/* ================= melhoria: hierarquia, cards e Análise avançada =================
+   Só usa tokens acima. Não muda nomes de ficheiros, rotas nem estrutura de dados. */
+
+/* KPIs: cada indicador vira um cartão próprio, com rótulo discreto e número maior. */
+.kpis { gap: var(--e-3); background: transparent; border: 0; overflow: visible; }
+.kpi { background: var(--sup); border: 1px solid var(--linha); border-radius: var(--r-3); padding: var(--e-4); }
+.kpi:last-child { border-right: 1px solid var(--linha); }
+.kpi > span { text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+.kpi > b { font-size: 30px; }
+.kpi > small { margin-top: 2px; }
+
+/* Cards de ofertas: selo de veredito mais presente, leitura maior, hover com elevação. */
+.card { transition: border-color .12s, transform .12s, box-shadow .12s; }
+.card:hover { border-color: var(--acento); transform: translateY(-2px); box-shadow: var(--sombra-flutuante); }
+.card-selos .status.chapa { font-weight: 700; }
+.card-tit b { font-size: var(--t-4); }
+.leitura { gap: var(--e-4); }
+.leitura b { font-size: 24px; }
+.card-acoes .nota-card b { font-size: 17px; }
+
+/* Veredito da oferta: faixa de acento à esquerda, para o veredito não se perder. */
+.veredito-oferta { border-left: 4px solid var(--acento); }
+
+/* Barras de score/fatores um pouco mais grossas, para ler de relance. */
+.fator i { height: 6px; }
+.fator i span { border-radius: 2px; }
+
+/* Análise avançada (aba "avancada" da página da oferta). */
+.aa { display: flex; flex-direction: column; gap: var(--e-4); }
+.aa-hero { display: grid; grid-template-columns: 190px minmax(0, 1fr) 220px; gap: var(--e-4); padding: var(--e-4); align-items: start; }
+.aa-nota { display: flex; flex-direction: column; gap: 2px; }
+.aa-nota .num { font-family: var(--fonte-num); font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.aa-nota .num small { font-size: var(--t-5); color: var(--suave); }
+.aa-veredito p { margin: 8px 0 0; }
+.aa-selo { display: inline-flex; padding: 6px 12px; border-radius: var(--r-pilula); font-weight: 700; font-size: var(--t-2); }
+.aa-sobe { color: var(--sobe); background: var(--sobe-fundo); }
+.aa-atencao { color: var(--atencao); background: var(--atencao-fundo); }
+.aa-cai { color: var(--cai); background: var(--cai-fundo); }
+.aa-risco { display: flex; flex-direction: column; gap: 2px; }
+.aa-risco b { font-size: var(--t-4); }
+.aa-just { margin: 0; line-height: 1.5; }
+.aa-criterios { display: flex; flex-direction: column; gap: var(--e-3); }
+.aa-criterio { display: flex; flex-direction: column; gap: 4px; }
+.aa-barra { display: block; height: 6px; border-radius: 2px; background: var(--sup-3); overflow: hidden; }
+.aa-barra span { display: block; height: 100%; background: var(--acento); border-radius: 2px; }
+.aa .tabela td { vertical-align: top; }
+
+@media (max-width: 1100px) {
+  .aa-hero { grid-template-columns: 1fr 1fr; }
+  .aa-nota { grid-column: 1 / -1; }
+}
+@media (max-width: 980px) {
+  .aa-hero { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* ================= celular ================= */
 @media (max-width: 1100px) {
   .hoje { grid-template-columns: 1fr; }
