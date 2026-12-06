@@ -2,6 +2,8 @@
 # e nao ficam salvas no computador nem no codigo. Aperte Enter para pular qualquer uma.
 #   - GEMINI_API_KEY: IA (analise de criativos, hooks, roteiros, entregavel, pagina)
 #   - GROQ_API_KEY:   IA reserva + transcricao dos videos (Whisper)
+#   - OPENROUTER_API_KEY: OpenRouter (modelos gratis, sem cartao)
+#   - DEEPSEEK_API_KEY: DeepSeek (IA muito barata)
 #   - ANTHROPIC_API_KEY: Claude (IA; modelo em ANTHROPIC_MODELO, padrao claude-sonnet-4-5)
 #   - OPENAI_API_KEY: ChatGPT (IA; modelo em OPENAI_MODELO, padrao gpt-4o-mini)
 #   - XAI_API_KEY: Grok (IA; modelo em XAI_MODELO, padrao grok-4)
@@ -67,6 +69,18 @@ Write-Host '2) Groq (IA reserva + transcricao de video, gratis, sem cartao)' -Fo
 Write-Host '   Abra https://console.groq.com/keys > "Create API Key" > copie.'
 $k = LerOculto 'Chave do Groq (ou Enter para pular)'
 if ($k -and (Testar 'GROQ_API_KEY' { Invoke-RestMethod 'https://api.groq.com/openai/v1/models' -Headers @{ Authorization = "Bearer $k" } })) { Gravar 'GROQ_API_KEY' $k }
+
+Write-Host ''
+Write-Host '2a) OpenRouter (IA com modelos gratis, sem cartao; 50 pedidos/dia)' -ForegroundColor Cyan
+Write-Host '   Abra https://openrouter.ai/keys > "Create API Key" > copie.'
+$k = LerOculto 'Chave do OpenRouter (ou Enter para pular)'
+if ($k -and (Testar 'OPENROUTER_API_KEY' { Invoke-RestMethod 'https://openrouter.ai/api/v1/models' -Headers @{ Authorization = "Bearer $k" } })) { Gravar 'OPENROUTER_API_KEY' $k }
+
+Write-Host ''
+Write-Host '2b) DeepSeek (IA muito barata; o credito inicial de conta nova nao e garantido)' -ForegroundColor Cyan
+Write-Host '   Abra https://platform.deepseek.com/api_keys > "Create new API key" > copie.'
+$k = LerOculto 'Chave do DeepSeek (ou Enter para pular)'
+if ($k -and (Testar 'DEEPSEEK_API_KEY' { Invoke-RestMethod 'https://api.deepseek.com/v1/models' -Headers @{ Authorization = "Bearer $k" } })) { Gravar 'DEEPSEEK_API_KEY' $k }
 
 Write-Host ''
 Write-Host 'Ordem dos provedores de IA (opcional): ex.: claude,chatgpt,grok,gemini,groq (ou Enter para manter o padrao)' -ForegroundColor Cyan
