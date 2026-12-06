@@ -1,12 +1,24 @@
 // Mineração da Biblioteca de Anúncios via Apify (sem navegador local).
 // Actor padrão: jmlp/meta-ad-library-scraper.
-// ATENÇÃO — schema NÃO confirmado: a página oficial do actor e a API da Apify não foram
-// abertas com sucesso durante o desenvolvimento, por isso o input construído abaixo é uma
-// hipótese (campos comuns de scrapers da Biblioteca) e a normalização aceita variantes de
-// nomes de campos. Antes de confiar numa rodada, confira o schema de input/output do actor
-// em https://apify.com/jmlp/meta-ad-library-scraper e, se for diferente, ponha o input exato
-// em APIFY_ACTOR_INPUT (JSON) — ele substitui o input construído. NÃO se deve atribuir a
-// este actor o schema de outro actor (ex.: automatic/facebook-ads-library-scraper).
+// Schema CONFIRMADO na página oficial da Apify Store
+// (https://apify.com/jmlp/meta-ad-library-scraper), em 2026-12-06 — ver
+// docs/IA-E-APIFY.md, secção 4, para a tabela completa de input/output.
+// Input real: keywords (várias) / keyword (uma), searchType ("Any order" ou
+// "Exact phrase"), country (padrão "ALL"), activeStatus ("Active only"),
+// sortBy ("Impressions: high to low" ou "Most recent"), maxAds (0 = sem
+// limite), minDate/maxDate (AAAA-MM-DD), pageIDs, adLibraryUrls.
+// Output real por anúncio: ad_archive_id, page_id, page_name, is_active,
+// start_date, end_date, publisher_platform, collation_count e snapshot com
+// title, body, caption, link_description, cta_text, cta_type, link_url,
+// display_format, images, videos, page_like_count. NÃO há spend nem
+// reach_estimate na saída (só existem para anúncios políticos) — nada aqui
+// depende deles. APIFY_ACTOR_INPUT (JSON) continua a substituir o input
+// construído, para afinar campos opcionais (ex.: minDate/maxDate, pageIDs).
+// NÃO se deve atribuir a este actor o schema de outro actor
+// (ex.: automatic/facebook-ads-library-scraper).
+// Custo (Store do actor): ~$0,15 por 1.000 anúncios no Free/Starter
+// ($0,14 no Scale+) + ~$0,04 por 1.000 de uso da plataforma — ex.: 1.000
+// anúncios ≈ $0,19. Corridas sem anúncios não pagam o scraper.
 // Configuração por variáveis de ambiente (nunca no código):
 //   APIFY_TOKEN       token da Apify (obrigatório para rodar)
 //   APIFY_ACTOR_ID    id do actor (padrão: jmlp/meta-ad-library-scraper)
@@ -50,52 +62,83 @@ const comoTexto = (v) => (v === undefined || v === null ? '' : String(v));
 const comoLista = (v) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
 
 // Normaliza um item do dataset da Apify para o mesmo formato do coletor interno
-// (src/scraper.js), para `salvarAnuncios()` aceitar sem mudanças. Tolerante a variantes
-// de nomes de campos (camelCase e snake_case) e a datas em epoch ou AAAA-MM-DD.
-// Devolve null quando o item não tem id de anúncio.
+// (src/scraper.js), para `salvarAnuncios()` aceitar sem mudanças. Mapeia os campos
+// REAIS do actor jmlp/meta-ad-library-scraper (ver cabeçalho): ad_archive_id,
+// page_id, page_name, is_active, start_date, end_date, publisher_platform,
+// collation_count e snapshot.{title, body, caption, link_description, cta_text,
+// link_url, display_format, images, videos, page_like_count}. Só há tolerância
+// de forma, não de nomes inventados: body pode vir como texto ou {text}, e
+// images/videos como objetos ou URLs diretas. Campos que NÃO existem na saída:
+// spend e reach_estimate (só para anúncios políticos) e page_profile_uri /
+// page_categories (não vêm no snapshot) — por isso pagina.uri e categorias
+// ficam null/vazio. Devolve null quando o item não tem id de anúncio ou página.
 export function normalizarApifyItem(item, pais) {
   if (!item || typeof item !== 'object') return null;
-  const s = item.snapshot || item.adSnapshot || item.ad_snapshot || {};
-  const adId = primeiro(item.adArchiveId, item.ad_archive_id, item.adId, item.ad_id, item.id);
+  const s = item.snapshot || {};
+  const adId = item.ad_archive_id;
   if (!adId) return null;
-  const pageId = primeiro(item.pageId, item.page_id, item.pageID, s.page_id);
+  const pageId = item.page_id;
   if (!pageId) return null;
-  const texto = comoTexto(primeiro(item.adText, item.ad_text, item.text, item.body, s.body?.text, s.text, '')).slice(0, 3000);
-  const titulo = comoTexto(primeiro(item.title, s.title, '')).slice(0, 300);
-  const link = primeiro(item.linkUrl, item.link_url, item.url, s.link_url, s.linkUrl, null);
-  const plataformas = comoLista(primeiro(item.publisherPlatform, item.publisher_platform, item.platforms, []));
-  const pagina = {
-    uri: primeiro(item.pageProfileUri, item.page_profile_uri, s.page_profile_uri, null),
-    foto: primeiro(item.pageProfilePictureUrl, item.page_profile_picture_url, s.page_profile_picture_url, null),
-    curtidas: comoNumero(primeiro(item.pageLikeCount, item.page_like_count, s.page_like_count, null)),
-    categorias: comoLista(primeiro(item.pageCategories, item.page_categories, s.page_categories, [])).join(', '),
+  const corpo = typeof s.body === 'string' ? s.body : (s.body?.text || '');
+  const texto = comoTexto(primeiro(corpo, s.caption, s.link_description, '')).slice(0, 3000);
+  const titulo = comoTexto(primeiro(s.title, '')).slice(0, 300);
+  const link = primeiro(s.link_url, null);
+  const plataformas = comoLista(item.publisher_platform);
+  const primeiraImagem = Array.isArray(s.images) ? s.images[0] : null;
+  const primeiroVideo = Array.isArray(s.videos) ? s.videos[0] : null;
+  const urlMidia = (m, chaves) => {
+    if (!m) return null;
+    if (typeof m === 'string') return m;
+    for (const c of chaves) if (m[c]) return m[c];
+    return null;
   };
-  const ativo = primeiro(item.isActive, item.is_active, item.active, true);
+  const pagina = {
+    uri: null,
+    foto: null,
+    curtidas: comoNumero(primeiro(s.page_like_count, null)),
+    categorias: '',
+  };
+  const ativo = primeiro(item.is_active, true);
   return {
     ad_id: String(adId),
     page_id: String(pageId),
-    page_name: comoTexto(primeiro(item.pageName, item.page_name, s.page_name, '')),
+    page_name: comoTexto(primeiro(item.page_name, s.page_name, '')),
     ativo: ativo ? 1 : 0,
-    inicio: comoEpoch(primeiro(item.startDate, item.start_date, item.startDateEpoch, s.start_date)),
-    fim: comoEpoch(primeiro(item.endDate, item.end_date, item.endDateEpoch, s.end_date)),
-    dup: comoNumero(primeiro(item.collationCount, item.collation_count, item.duplicates, 1)) || 1,
+    inicio: comoEpoch(primeiro(item.start_date, s.start_date)),
+    fim: comoEpoch(primeiro(item.end_date, s.end_date)),
+    dup: comoNumero(primeiro(item.collation_count, 1)) || 1,
     plataformas: plataformas.join(','),
-    formato: comoTexto(primeiro(item.displayFormat, item.display_format, item.format, s.display_format, '')),
+    formato: comoTexto(primeiro(s.display_format, '')),
     texto,
     titulo,
     link,
     dominio: chaveOferta(link),
-    cta: comoTexto(primeiro(item.ctaText, item.cta_text, s.cta_text, '')),
-    thumb: primeiro(item.thumbnailUrl, item.thumbnail_url, item.videoPreviewImageUrl, s.video_preview_image_url, s.images?.[0]?.resized_image_url, null),
-    video: primeiro(item.videoUrl, item.video_url, item.videoSdUrl, s.videos?.[0]?.video_sd_url, null),
+    cta: comoTexto(primeiro(s.cta_text, '')),
+    thumb: urlMidia(primeiraImagem, ['resized_image_url', 'original_image_url']),
+    video: urlMidia(primeiroVideo, ['video_sd_url', 'video_hd_url']),
     pagina,
   };
 }
 
-// Input construído por palavra/país. Hipótese (schema do actor não confirmado — ver o
-// cabeçalho do ficheiro); APIFY_ACTOR_INPUT, quando definido, substitui-o por completo.
+// Input construído por palavra/país, com os campos REAIS do actor
+// jmlp/meta-ad-library-scraper (schema confirmado na Store, 2026-12-06):
+// keywords (lista — o actor também aceita `keyword` para uma só), searchType
+// "Any order", country em maiúsculas ("BR", padrão do actor "ALL"),
+// activeStatus "Active only" (só anúncios ativos; "All ads" traria todo o
+// histórico, 10-100x mais), sortBy "Most recent" (os mais recentes primeiro)
+// e maxAds (0 = sem limite). APIFY_ACTOR_INPUT, quando definido, substitui-o
+// por completo (ex.: para minDate/maxDate, pageIDs ou adLibraryUrls).
 export function construirInputApify(palavra, pais, max) {
-  return { searchTerms: [palavra], country: String(pais || 'BR').toUpperCase(), limit: Number(max || 150) };
+  const keywords = (Array.isArray(palavra) ? palavra : String(palavra || '').split(','))
+    .map((p) => String(p).trim()).filter(Boolean);
+  return {
+    keywords,
+    searchType: 'Any order',
+    country: String(pais || 'BR').toUpperCase(),
+    activeStatus: 'Active only',
+    sortBy: 'Most recent',
+    maxAds: Number(max || 150),
+  };
 }
 
 function inputApify(palavra, pais, max) {

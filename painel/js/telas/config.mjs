@@ -70,7 +70,7 @@ function PainelApify() {
   return html`<div class="painel-box"><div class="pb-cab"><h2>Apify</h2></div><div class="pb-corpo col-gap">
     <div class="peq">Apify: ${d ? (d.configurado ? `ligada (actor ${d.actor})` : 'desligada — sem token') : 'carregando…'}.</div>
     <p class="mut peq" style="margin:0">Para ligar: crie o token em <a href="https://console.apify.com/account/integrations" target="_blank" rel="noopener">Apify → Integrations</a> e defina <code>APIFY_TOKEN</code> como segredo no GitHub e variável na Vercel. O actor pode ser trocado com <code>APIFY_ACTOR_ID</code> (padrão: jmlp/meta-ad-library-scraper). Passo a passo em docs/IA-E-APIFY.md.</p>
-    <p class="peq" style="margin:0">Schema do actor não confirmado: o input exato do actor jmlp ainda não foi validado na Store da Apify — se a busca devolver poucos campos, ajuste o input com <code>APIFY_ACTOR_INPUT</code> (ver docs/IA-E-APIFY.md, secção 4.3).</p></div></div>`;
+    <p class="peq" style="margin:0">Schema do actor jmlp/meta-ad-library-scraper confirmado na Store da Apify (2026-12-06): busca por palavra-chave, só anúncios ativos, mais recentes; custo ≈ US$0,19 por 1.000 anúncios. O input pode ser afinado com <code>APIFY_ACTOR_INPUT</code> (ver docs/IA-E-APIFY.md, secção 4).</p></div></div>`;
 }
 
 export function TelaConfig() {
