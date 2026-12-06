@@ -90,17 +90,35 @@ function rodarLocal(tipo, args, descricao, { enfileirar = false } = {}) {
   return true;
 }
 
+// Devolve sempre um objeto: o painel mostra `aviso` e sabe se o acionamento foi imediato.
+// acionamento: 'github' (dispatch enviado agora), 'ja-vivo' (robô de prontidão) ou
+// 'fila-5min' (sem GITHUB_TOKEN/GITHUB_REPO na Vercel, ou falha no dispatch: o pedido
+// fica na fila e o workflow `fila` verifica-a a cada 5 minutos).
 async function acionarGithub() {
   const { GITHUB_TOKEN: token, GITHUB_REPO: repo } = process.env;
   const vivo = Number((await get("SELECT valor FROM ajustes WHERE chave = 'fila_viva'").catch(() => null))?.valor || 0);
-  if (Date.now() / 1000 - vivo < 25) return 'o robô já está de prontidão: começa em segundos';
-  if (!token || !repo) return 'Pedido anotado: o robô começa em 5 a 15 minutos. Para começar na hora, faça o passo 0 do configurar-chaves.ps1 (token do GitHub).';
-  const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/minerador.yml/dispatches`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'minerador-ofertas' },
-    body: JSON.stringify({ ref: process.env.GITHUB_REF || 'main', inputs: { tarefa: 'fila' } }),
-  });
-  return r.ok ? 'robô acionado (começa em cerca de 1 minuto; depois fica de prontidão por 10 minutos)' : `falha ao acionar GitHub (${r.status})`;
+  if (Date.now() / 1000 - vivo < 25) return { aviso: 'o robô já está de prontidão: começa em segundos', imediato: true, acionamento: 'ja-vivo' };
+  if (!token || !repo) return {
+    aviso: 'Pedido anotado na fila: o robô verifica a fila a cada 5 minutos. Para começar na hora, configure GITHUB_TOKEN e GITHUB_REPO na Vercel (passo 0 do configurar-chaves.ps1).',
+    imediato: false, acionamento: 'fila-5min',
+  };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/minerador.yml/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'minerador-ofertas' },
+      body: JSON.stringify({ ref: process.env.GITHUB_REF || 'main', inputs: { tarefa: 'fila' } }),
+    });
+    if (r.ok) return { aviso: 'robô acionado (começa em cerca de 1 minuto; depois fica de prontidão por 10 minutos)', imediato: true, acionamento: 'github' };
+    return {
+      aviso: `Não consegui acionar o robô na hora (GitHub ${r.status}): o pedido ficou na fila e o robô verifica a fila a cada 5 minutos.`,
+      imediato: false, acionamento: 'fila-5min', erro: `GitHub ${r.status}`,
+    };
+  } catch (e) {
+    return {
+      aviso: 'Não consegui acionar o robô na hora (falha de rede com o GitHub): o pedido ficou na fila e o robô verifica a fila a cada 5 minutos.',
+      imediato: false, acionamento: 'fila-5min', erro: String(e?.message || e),
+    };
+  }
 }
 
 // Põe um pedido na fila (nuvem) ou roda na hora (modo local).
@@ -110,24 +128,34 @@ async function enfileirar(b, origem = 'painel') {
   if (!NUVEM) {
     if (origem === 'foco') local.fila = local.fila.filter((x) => x.descricao === m.desc || !x.foco);
     const naFila = local.rodando && local.descricao !== m.desc;
-    return { iniciado: rodarLocal(b.tipo, m.args, m.desc, { enfileirar: origem === 'foco' }), tarefa: local, aviso: naFila && origem === 'foco' ? 'na fila: começa quando o robô terminar a busca atual' : undefined };
+    return { iniciado: rodarLocal(m.tipo, m.args, m.desc, { enfileirar: origem === 'foco' }), tarefa: local, imediato: true, acionamento: 'local',
+      aviso: naFila && origem === 'foco' ? 'na fila: começa quando o robô terminar a busca atual' : undefined };
   }
   // Pedido ao vivo novo substitui os pedidos ao vivo que ainda esperam na fila (vale o último nicho ou termo escolhido).
-  if (origem === 'foco') await run("DELETE FROM tarefas WHERE origem = 'foco' AND status = 'pendente' AND descricao <> ?", [m.desc]);
-  const ja = await get("SELECT id FROM tarefas WHERE descricao = ? AND status IN ('pendente', 'rodando')", [m.desc]);
-  if (!ja) await run('INSERT INTO tarefas (tipo, args, descricao, user_id, origem, criado) VALUES (?, ?, ?, ?, ?, ?)', [b.tipo, JSON.stringify(m.args), m.desc, uid(), origem, agora()]);
-  return { iniciado: true, aviso: await acionarGithub() };
+  try {
+    if (origem === 'foco') await run("DELETE FROM tarefas WHERE origem = 'foco' AND status = 'pendente' AND descricao <> ?", [m.desc]);
+    const ja = await get("SELECT id FROM tarefas WHERE descricao = ? AND status IN ('pendente', 'rodando')", [m.desc]);
+    if (ja) return { iniciado: false, duplicado: true, aviso: 'Já existe um pedido igual na fila (a mesma busca já está pendente ou rodando). Aguarde terminar ou peça outra busca.' };
+    await run('INSERT INTO tarefas (tipo, args, descricao, user_id, origem, criado) VALUES (?, ?, ?, ?, ?, ?)', [m.tipo, JSON.stringify(m.args), m.desc, uid(), origem, agora()]);
+  } catch {
+    return { erro: 'Não consegui gravar o pedido na fila. Verifique a ligação à base e tente de novo.', status: 500 };
+  }
+  const ac = await acionarGithub();
+  return { iniciado: true, aviso: ac.aviso, imediato: ac.imediato, acionamento: ac.acionamento, ...(ac.erro ? { erroAcionamento: ac.erro } : {}) };
 }
 
 async function estadoTarefa() {
   if (!NUVEM) return local;
   const f = await get('SELECT * FROM tarefas ORDER BY id DESC LIMIT 1');
   const pend = await get("SELECT COUNT(*) n FROM tarefas WHERE status IN ('pendente','rodando')");
-  if (!f) return { rodando: false, log: [], fila: 0 };
+  if (!f) return { rodando: false, log: [], fila: 0, nuvem: true, acionamentoImediato: !!(process.env.GITHUB_TOKEN && process.env.GITHUB_REPO) };
   return {
     rodando: ['pendente', 'rodando'].includes(f.status), status: f.status, tipo: f.tipo, descricao: f.descricao,
     log: (f.log || (f.status === 'pendente' ? 'Na fila: aguardando o robô na nuvem começar...' : '')).split('\n'),
     inicio: f.inicio ? f.inicio * 1000 : null, fim: f.fim ? f.fim * 1000 : null, fila: pend.n, nuvem: true,
+    criado: f.criado ? f.criado * 1000 : null, tentativas: f.tentativas ?? null,
+    // O painel mostra se "Minerar agora" começa na hora ou espera a fila de 5 minutos.
+    acionamentoImediato: !!(process.env.GITHUB_TOKEN && process.env.GITHUB_REPO),
   };
 }
 
@@ -136,12 +164,16 @@ function montarArgs(b) {
   if (b.pais) a.push('--pais', String(b.pais));
   if (b.visivel && !NUVEM) a.push('--visivel');
   let desc = '';
-  if (b.tipo === 'minerar') {
+  // fonte 'apify' (ou tipo 'apify'): o pedido vai para a tarefa `apify` com os mesmos
+  // nicho/palavras/país/max; sem fonte, continua a mineração direta (Playwright).
+  const fonteApify = b.fonte === 'apify' || b.tipo === 'apify';
+  if (b.tipo === 'minerar' || b.tipo === 'apify') {
     if (b.palavras) a.push('--palavras', String(b.palavras), '--nicho', String(b.nicho || 'Avulso'));
     else if (b.nicho) a.push('--nicho', String(b.nicho));
     if (b.max) a.push('--max', String(b.max));
     if (b.top) a.push('--top', String(b.top)); if (b.sites != null) a.push('--sites', String(b.sites));
     desc = b.palavras ? `Minerando: ${b.palavras}` : `Minerando nicho ${b.nicho || 'todos'} (${String(b.pais || 'BR').toUpperCase()})`;
+    return { args: a, desc, tipo: fonteApify ? 'apify' : 'minerar' };
   } else if (b.tipo === 'gateway') {
     a.push('--gateway', String(b.gateway)); if (b.max) a.push('--max', String(b.max));
     desc = `Ofertas mais anunciadas em ${b.gateway}`;
@@ -154,7 +186,7 @@ function montarArgs(b) {
     if (!/^\d{5,}$/.test(String(b.pagina || ''))) return null;
     a.push('--pagina', String(b.pagina)); desc = 'Renovando vídeos e imagens de um anunciante';
   } else return null;
-  return { args: a, desc };
+  return { args: a, desc, tipo: b.tipo };
 }
 
 // ----- utilidades HTTP -----
@@ -285,7 +317,7 @@ async function atender(req, res) {
         if (a) a.dias = a.inicio ? Math.floor((Date.now() / 1000 - a.inicio) / 86400) : null;
         return a;
       };
-      if (rota === '/api/ia/estado') return json(res, { provedores: ia.provedores(), aviso: ia.AVISO_GEMINI, tipos: ia.TIPOS_GERACAO });
+      if (rota === '/api/ia/estado') return json(res, { provedores: ia.provedores(), ordem: ia.ordemProvedores(), aviso: ia.AVISO_GEMINI, tipos: ia.TIPOS_GERACAO });
       if (rota === '/api/ia/criativo') {
         const b = req.method === 'POST' ? await corpo(req) : q;
         const a = await anuncio(b.ad_id);
@@ -476,9 +508,17 @@ Dados: ${JSON.stringify(dados).slice(0, 6000)}`;
       return json(res, { ok: true });
     }
 
+    if (rota === '/api/apify/estado') {
+      const ap = await import('./apify.js');
+      return json(res, ap.estadoApify());
+    }
     if (rota === '/api/tarefa' && req.method === 'POST') {
-      const r = await enfileirar(await corpo(req));
-      return json(res, r, r.erro ? 400 : 200);
+      try {
+        const r = await enfileirar(await corpo(req));
+        return json(res, r, r.status || (r.erro ? 400 : 200));
+      } catch {
+        return json(res, { erro: 'Não consegui gravar o pedido na fila. Verifique a ligação à base e tente de novo.' }, 500);
+      }
     }
     if (rota === '/api/foco') {
       // Foco num nicho ou num termo digitado: o robô busca na hora e o painel mostra os resultados chegando.
